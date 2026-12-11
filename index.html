@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cultural Musings Office Studio</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font:13px system-ui,Segoe UI,Arial;overflow:hidden}
+body{display:flex;flex-direction:column;background:#e9ebee;color:#1d1d1f}
+header{display:flex;gap:4px;padding:6px 8px;background:#1f2a37;color:#fff;align-items:center;flex-wrap:wrap}
+header b{margin-right:10px}.bar{display:flex;gap:4px;padding:5px 8px;background:#fff;border-bottom:1px solid #ccc;flex-wrap:wrap;align-items:center}
+button,select,input{font:inherit;padding:4px 8px;border:1px solid #bbb;border-radius:4px;background:#fff;color:#1d1d1f}
+button{cursor:pointer}button:hover{background:#e8f0fe}button.on{background:#1a73e8;color:#fff}
+input[type=color]{padding:0;width:30px;height:24px;vertical-align:middle;margin-left:3px}input[type=number]{width:66px}
+main{flex:1;display:flex;min-height:0}.view{flex:1;display:flex;min-height:0;min-width:0;flex-direction:column}.hide{display:none!important}
+aside{width:190px;overflow:auto;background:#fff;border-right:1px solid #ccc;padding:6px;flex:none}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden}
+.stage canvas{box-shadow:0 2px 14px #0004;outline:none;background:#fff}
+.thumb{display:block;width:100%;margin-bottom:7px;border:2px solid #ddd;cursor:pointer;background:#fff}.thumb.on{border-color:#1a73e8}
+#ctx{position:fixed;z-index:99;background:#fff;border:1px solid #bbb;box-shadow:0 6px 20px #0003;display:flex;flex-direction:column;min-width:170px;max-height:90vh;overflow:auto;padding:4px}
+#ctx button{border:0;text-align:left}#ctx hr{width:100%;border:0;border-top:1px solid #ddd}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:6px;z-index:100}
+@media(max-width:700px){aside{width:100px}}
+body{height:100dvh}.stage canvas,aside canvas{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+@media(max-width:900px),(max-height:500px){header,.bar{flex-wrap:nowrap;overflow-x:auto;flex-shrink:0}header>*,.bar>*{flex:none;white-space:nowrap}.bar>#fx,.bar>#time{flex:1 0 140px}}
+#grid{min-width:0;flex:1;overflow:hidden;background:#fff;outline:none;user-select:none;cursor:cell}
+#grid table{border-collapse:collapse;table-layout:fixed}
+#grid td,#grid th{border:1px solid #d4d4d4;height:22px;max-height:22px;padding:0 3px;overflow:hidden;white-space:nowrap;position:relative;line-height:19px}
+#grid th{background:#f1f3f4;font-weight:normal;color:#444;cursor:pointer}#grid th.on{background:#cfe0fc}
+#grid th i{position:absolute;right:0;top:0;width:6px;height:100%;cursor:col-resize}
+#grid td.sel{box-shadow:inset 0 0 0 100px #1a73e822}#grid td.cur{outline:2px solid #1a73e8;outline-offset:-2px}
+#grid td s{position:absolute;right:0;bottom:0;width:7px;height:7px;background:#1a73e8;cursor:crosshair}
+#grid input.edit{position:absolute;inset:0;border:0;padding:0 3px;width:100%}
+#vs{writing-mode:vertical-lr;width:18px;padding:0;border:0}#hs{width:100%;padding:0;border:0;margin:0}
+#page{width:794px;max-width:96%;min-height:1123px;background:#fff;margin:18px auto;padding:60px;box-shadow:0 2px 10px #0003;outline:none;font:15px/1.6 Georgia,'Noto Serif Devanagari',serif}
+#page table{border-collapse:collapse;width:100%}#page td{border:1px solid #888;padding:4px}#page img{max-width:100%}
+#show{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:80}
+@media print{html,body{height:auto;overflow:visible;display:block;background:#fff}header,.bar{display:none!important}main,.view,.view>div{display:block;overflow:visible!important}#page{box-shadow:none;margin:0;padding:0;width:auto;max-width:none}}
+#grid{touch-action:none;-webkit-touch-callout:none}
+</style>
+</head>
+<body>
+<header><b>Cultural Musings Office Studio</b><button data-tab="excel" class="on">Spreadsheet</button><button data-tab="slides">Slides</button><button data-tab="word">Document</button></header>
+<main>
+<section class="view" id="excel">
+  <div class="bar" id="xbar"></div>
+  <div class="bar"><input id="name" style="width:90px"><span>fx</span><input id="fx" style="flex:1"></div>
+  <div style="flex:1;display:flex;min-height:0"><div id="grid"></div><input type="range" id="vs" min="0" value="0"></div>
+  <input type="range" id="hs" min="0" value="0">
+  <div class="bar"><span id="tabs"></span><span id="stat" style="margin-left:auto"></span></div>
+</section>
+<section class="view hide" id="slides">
+  <div class="bar" id="pfile"></div><div class="bar" id="pbar"></div>
+  <div style="flex:1;display:flex;min-height:0"><aside id="thumbs"></aside><div class="stage"><canvas id="slide"></canvas></div></div>
+</section>
+<section class="view hide" id="word">
+  <div class="bar" id="wbar"></div>
+  <div style="flex:1;overflow:auto"><div id="page" contenteditable="true" spellcheck="true"></div></div>
+</section>
+</main>
+<div id="show" class="hide"><canvas></canvas></div>
+<script>
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const e=document.createElement(tag);Object.assign(e,props);e.append(...kids);return e};
+/* Save to computer: native Save dialog (choose Desktop) where supported, else Downloads folder */
+async function saveFile(name,blob){
+  if(window.showSaveFilePicker && window.top===window){
+    try{const h=await showSaveFilePicker({suggestedName:name});const w=await h.createWritable();await w.write(blob);await w.close();toast('Saved '+name);return}
+    catch(e){if(e.name==='AbortError')return}
+  }
+  const a=el('a',{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast(name+' sent to your Downloads folder');
+}
+function toast(m){let t=$('#toast');if(!t){t=el('div',{id:'toast'});document.body.append(t)}t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
+function pickFile(accept,cb){const i=el('input',{type:'file',accept});i.onchange=()=>i.files[0]&&cb(i.files[0]);i.click()}
+function menu(x,y,items){closeMenu();const m=el('div',{id:'ctx'}),back=document.activeElement;
+  for(const it of items){if(!it){m.append(el('hr'));continue}m.append(el('button',{textContent:it[0],onclick:()=>{closeMenu();back?.focus?.();it[1]()}}))}
+  document.body.append(m);m.style.left=Math.max(0,Math.min(x,innerWidth-m.offsetWidth-4))+'px';m.style.top=Math.max(0,Math.min(y,innerHeight-m.offsetHeight-4))+'px'}
+function closeMenu(){$('#ctx')?.remove()}
+addEventListener('pointerdown',e=>{if(!e.target.closest('#ctx'))closeMenu()},true);
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
+
+/* Minimal offline PDF writer: one JPEG per page */
+function makePDF(pages){
+  const enc=new TextEncoder(),parts=[],off=[];let len=0;
+  const put=d=>{const b=typeof d==='string'?enc.encode(d):d;parts.push(b);len+=b.length};
+  const obj=(n,body,stream)=>{off[n]=len;put(n+' 0 obj\n'+body);if(stream){put('\nstream\n');put(stream);put('\nendstream')}put('\nendobj\n')};
+  put('%PDF-1.4\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((p,i)=>(3+i*3)+' 0 R').join(' ')}] >>`);
+  pages.forEach((p,i)=>{const n=3+i*3,bin=atob(p.canvas.toDataURL('image/jpeg',.93).split(',')[1]),img=Uint8Array.from(bin,c=>c.charCodeAt(0));
+    let ops='';for(const [x,y,w,h] of p.places||[[0,0,p.w,p.h]])ops+=`q ${w} 0 0 ${h} ${x} ${p.h-y-h} cm /I Do Q\n`;
+    ops+=p.marks||'';
+    obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.w} ${p.h}] /Resources << /XObject << /I ${n+2} 0 R >> >> /Contents ${n+1} 0 R >>`);
+    obj(n+1,`<< /Length ${ops.length} >>`,ops);
+    obj(n+2,`<< /Type /XObject /Subtype /Image /Width ${p.canvas.width} /Height ${p.canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>`,img)});
+  const x=len,N=3+pages.length*3;
+  put(`xref\n0 ${N}\n0000000000 65535 f \n`);
+  for(let i=1;i<N;i++)put(String(off[i]).padStart(10,'0')+' 00000 n \n');
+  put(`trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+/* touch: press and hold = right-click */
+let lpTimer,lpStart,lpFired=false;
+addEventListener('pointerdown',e=>{clearTimeout(lpTimer);lpFired=false;if(e.pointerType!=='touch'||e.target.closest('#ctx,input,textarea,select,button,[contenteditable]'))return;lpStart={x:e.clientX,y:e.clientY};
+  lpTimer=setTimeout(()=>{lpFired=true;document.elementFromPoint(lpStart.x,lpStart.y)?.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:lpStart.x,clientY:lpStart.y,button:2}))},600)},true);
+addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&lpStart&&Math.hypot(e.clientX-lpStart.x,e.clientY-lpStart.y)>10)clearTimeout(lpTimer)},true);
+for(const ev of ['pointerup','pointercancel'])addEventListener(ev,()=>clearTimeout(lpTimer),true);
+
+const CRC=Array.from({length:256},(_, n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+const crc32=b=>{let c=-1;for(const x of b)c=CRC[(c^x)&255]^(c>>>8);return(c^-1)>>>0};
+function zip(files,type){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  const rec=a=>{const b=[];for(const [v,n] of a)for(let i=0;i<n;i++)b.push((v>>>(8*i))&255);return new Uint8Array(b)};
+  for(const [name,data] of Object.entries(files)){const nm=enc.encode(name),d=typeof data==='string'?enc.encode(data):data,c=crc32(d);
+    const h=rec([[0x04034b50,4],[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[nm.length,2],[0,2]]);
+    cen.push(rec([[0x02014b50,4],[20,2],[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[nm.length,2],[0,2],[0,2],[0,2],[0,2],[0,4],[off,4]]),nm);
+    parts.push(h,nm,d);off+=h.length+nm.length+d.length}
+  const size=cen.reduce((a,b)=>a+b.length,0),n=Object.keys(files).length;
+  return new Blob([...parts,...cen,rec([[0x06054b50,4],[0,2],[0,2],[n,2],[n,2],[size,4],[off,4],[0,2]])],{type})}
+async function unzip(buf){const v=new DataView(buf),u=new Uint8Array(buf),out={},dec=new TextDecoder();let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('not a zip file');let p=v.getUint32(e+16,true);
+  for(let i=v.getUint16(e+10,true);i>0;i--){const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),lo=v.getUint32(p+42,true),name=dec.decode(u.subarray(p+46,p+46+nl));
+    const s=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true);let d=u.slice(s,s+cs);
+    if(m===8)d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    out[name]=dec.decode(d);p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
+  return out}
+const xesc=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/* Shared object editor: drag, resize, rotate, right-click, double-click text, undo */
+const IMG={};
+function getImg(doc,id,redraw){if(!id||!doc.assets[id])return null;let i=IMG[id];if(!i){i=IMG[id]=new Image();i.onload=redraw;i.src=doc.assets[id]}return i.complete&&i.naturalWidth?i:null}
+function loadImage(doc,file,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+  const k=Math.min(1,2000/Math.max(im.width,im.height)),c=el('canvas',{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  const id='a'+Date.now().toString(36)+Math.floor(Math.random()*1e4);doc.assets[id]=c.toDataURL(file.type==='image/jpeg'?'image/jpeg':'image/png');cb(id,im.width/im.height)};im.src=r.result};r.readAsDataURL(file)}
+function wrapLines(g,text,w){const out=[];for(const para of String(text).split('\n')){let line='';for(const word of para.split(' ')){const t=line?line+' '+word:word;if(line&&g.measureText(t).width>w){out.push(line);line=word}else line=t}out.push(line)}return out}
+function drawText(g,o,w,h){let size=o.size||24,lines;
+  for(;;){g.font=`${o.italic?'italic ':''}${o.bold?'bold ':''}${size}px ${o.font||'Arial'}`;lines=wrapLines(g,o.text||'',w);
+    if(size<=6||(lines.length*size*1.25<=h+1&&lines.every(l=>g.measureText(l).width<=w+1)))break;size*=.93}
+  g.fillStyle=o.color||'#111';g.textBaseline='top';g.textAlign=o.align||'left';
+  const x=g.textAlign==='center'?0:g.textAlign==='right'?w/2:-w/2;
+  lines.forEach((l,i)=>g.fillText(l,x,-h/2+i*size*1.25+size*.1))}
+function drawObj(g,doc,o,redraw,forExport){
+  const w=o.w,h=o.h;
+  if(o.t==='rect'||o.t==='ellipse'){g.beginPath();if(o.t==='ellipse')g.ellipse(0,0,w/2,h/2,0,0,7);else g.roundRect(-w/2,-h/2,w,h,Math.min(o.rad||0,w/2,h/2));
+    if(o.fill){g.fillStyle=o.fill;g.fill()}if(o.stroke){g.strokeStyle=o.stroke;g.lineWidth=o.lw||3;g.stroke()}}
+  else if(o.t==='text')drawText(g,o,w,h);
+  else if(o.t==='path'){g.beginPath();o.pts.forEach(([x,y],i)=>i?g.lineTo(x*w,y*h):g.moveTo(x*w,y*h));if(o.closed)g.closePath();g.strokeStyle=o.stroke;g.lineWidth=o.lw;g.lineCap=g.lineJoin='round';if(o.alpha)g.globalAlpha*=o.alpha;g.stroke()}
+  else if(o.t==='image'){const im=getImg(doc,o.src,redraw);
+    g.save();g.beginPath();if(o.round)g.ellipse(0,0,w/2,h/2,0,0,7);else g.rect(-w/2,-h/2,w,h);g.clip();
+    if(im){const k=Math.max(w/im.width,h/im.height);g.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k)}
+    else{g.fillStyle='#d9d9d9';g.fillRect(-w/2,-h/2,w,h);if(!forExport){drawText(g,{text:'Double-click\nto add photo',size:Math.min(w,h)/9,align:'center',color:'#555'},w*.9,Math.min(w,h)/3)}}
+    g.restore()}
+  else if(window.drawExtra)drawExtra(g,o,w,h);
+}
+class Editor{
+  constructor(canvas,getDoc,opts={}){this.c=canvas;this.g=canvas.getContext('2d');this.getDoc=getDoc;this.o=opts;this.page=0;this.sel=null;this.undoS=[];this.redoS=[];this.clip=null;this.scale=1;
+    canvas.tabIndex=0;canvas.style.touchAction='none';
+    canvas.addEventListener('pointerdown',e=>this.down(e));canvas.addEventListener('pointermove',e=>this.move(e));
+    canvas.addEventListener('pointerup',()=>this.up());canvas.addEventListener('pointercancel',()=>this.up());
+    canvas.addEventListener('dblclick',e=>this.dbl(e));canvas.addEventListener('contextmenu',e=>this.context(e));
+    canvas.addEventListener('keydown',e=>this.key(e));
+    canvas.addEventListener('dragover',e=>e.preventDefault());
+    canvas.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('image/'))this.addImage(f,this.pt(e))});
+  }
+  get doc(){return this.getDoc()}
+  get pg(){return this.doc.pages[Math.min(this.page,this.doc.pages.length-1)]}
+  /* screen box of an object, after animation and camera */
+  view(o){return this.o.view?this.o.view(o):{x:o.x+o.w/2,y:o.y+o.h/2,s:1,w:o.w,h:o.h,r:o.r||0}}
+  order(){return this.o.order?this.o.order(this.pg.objs):this.pg.objs}
+  fit(){const box=this.c.parentElement,d=this.doc;const k=Math.min((box.clientWidth-24)/d.W,(box.clientHeight-24)/d.H);this.scale=Math.max(.05,k);
+    const dpr=devicePixelRatio||1;this.c.style.width=d.W*this.scale+'px';this.c.style.height=d.H*this.scale+'px';this.c.width=d.W*this.scale*dpr;this.c.height=d.H*this.scale*dpr;this.draw()}
+  render(g,k,forExport,page=this.pg){const d=this.doc;g.setTransform(k,0,0,k,0,0);g.fillStyle=page.bg||'#fff';g.fillRect(0,0,d.W,d.H);
+    this.o.before?.(g,page,forExport);
+    for(const o of this.o.order?this.o.order(page.objs):page.objs){const v=this.view(o);if(v.hidden)continue;const m=forExport==='plain'?null:this.o.motion?.(o,page);g.save();g.translate(v.x+(m?.dx||0),v.y+(m?.dy||0));g.rotate((v.r+(m?.r||0))*Math.PI/180);g.scale(v.s*(m?m.s*m.sx:1),v.s*(m?m.s*m.sy:1));
+      if(m){g.globalAlpha=m.a;if(m.prog!==undefined){g.beginPath();g.rect(-v.w/2-40,-v.h/2-40,(v.w+80)*m.prog,v.h+80);g.clip()}}
+      if(this.o.shadow?.()&&o.t!=='text'){g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=18;g.shadowOffsetY=10}
+      drawObj(g,d,{...o,w:v.w,h:v.h},()=>this.draw(),forExport);g.restore()}
+    this.o.after?.(g,page,forExport)}
+  draw(){const d=this.doc,k=this.c.width/d.W;this.render(this.g,k,false);
+    if(this.sel&&this.pg.objs.includes(this.sel)){const v=this.view(this.sel),g=this.g,w=v.w*v.s,h=v.h*v.s,u=1/this.scale;
+      g.save();g.translate(v.x,v.y);g.rotate(v.r*Math.PI/180);g.strokeStyle='#1a73e8';g.lineWidth=1.5*u;g.strokeRect(-w/2,-h/2,w,h);
+      g.beginPath();g.moveTo(0,-h/2);g.lineTo(0,-h/2-24*u);g.stroke();g.fillStyle='#fff';
+      for(const [x,y] of [[w/2,h/2],[0,-h/2-24*u]]){g.beginPath();g.arc(x,y,6*u,0,7);g.fill();g.stroke()}g.restore()}}
+  pt(e){const r=this.c.getBoundingClientRect();return{x:(e.clientX-r.left)/this.scale,y:(e.clientY-r.top)/this.scale}}
+  local(o,p){const v=this.view(o),a=-v.r*Math.PI/180,dx=p.x-v.x,dy=p.y-v.y;return{x:dx*Math.cos(a)-dy*Math.sin(a),y:dx*Math.sin(a)+dy*Math.cos(a),v}}
+  hit(p){return [...this.order()].reverse().find(o=>{const l=this.local(o,p);return !l.v.hidden&&Math.abs(l.x)<=l.v.w*l.v.s/2&&Math.abs(l.y)<=l.v.h*l.v.s/2})||null}
+  snap(){this.undoS.push(JSON.stringify(this.doc.pages));if(this.undoS.length>60)this.undoS.shift();this.redoS=[]}
+  changed(){this.draw();this.o.change?.()}
+  history(from,to){if(!from.length)return;to.push(JSON.stringify(this.doc.pages));this.doc.pages=JSON.parse(from.pop());this.page=Math.min(this.page,this.doc.pages.length-1);this.sel=null;this.changed();this.o.select?.()}
+  undo(){this.history(this.undoS,this.redoS)} redo(){this.history(this.redoS,this.undoS)}
+  select(o){this.sel=o;this.draw();this.o.select?.(o)}
+  down(e){if(e.button!==0)return;this.c.focus();if(this.tool)return this.drawStart(e);const p=this.pt(e),u=1/this.scale;let mode=null,o=this.sel;
+    if(o&&this.pg.objs.includes(o)){const l=this.local(o,p),w=l.v.w*l.v.s,h=l.v.h*l.v.s;
+      if(Math.hypot(l.x-w/2,l.y-h/2)<12*u)mode='size';else if(Math.hypot(l.x,l.y+h/2+24*u)<12*u)mode='rot'}
+    if(!mode){o=this.hit(p);this.select(o);if(o)mode='move'}
+    if(mode&&!o.lock){const state=this.o.state?this.o.state(o):o;this.drag={mode,o,p,start:{x:state.x,y:state.y,w:state.w,h:state.h,r:state.r||0},snapped:false};this.c.setPointerCapture(e.pointerId)}}
+  move(e){if(this.stroke)return this.drawMove(e);const d=this.drag;if(!d)return;const p=this.pt(e),v=this.view(d.o),dx=(p.x-d.p.x)/v.s,dy=(p.y-d.p.y)/v.s,s=d.start;
+    if(!d.snapped){if(Math.hypot(p.x-d.p.x,p.y-d.p.y)<2)return;this.snap();d.snapped=true}
+    let n;
+    if(d.mode==='move')n={x:s.x+dx,y:s.y+dy};
+    else if(d.mode==='size'){const a=-v.r*Math.PI/180;n={w:Math.max(10,s.w+dx*Math.cos(a)-dy*Math.sin(a)),h:Math.max(10,s.h+dx*Math.sin(a)+dy*Math.cos(a))};if(e.shiftKey)n.h=n.w*s.h/s.w}
+    else{n={r:Math.round(Math.atan2(p.y-v.y,p.x-v.x)*180/Math.PI+90)};if(e.shiftKey)n.r=Math.round(n.r/15)*15}
+    this.apply(d.o,n);this.draw()}
+  apply(o,n){if(this.o.apply)this.o.apply(o,n);else Object.assign(o,n)}
+  up(){if(this.stroke)return this.drawEnd();if(this.drag?.snapped)this.changed();this.drag=null}
+  erase(p){const hit=[...this.pg.objs].reverse().find(o=>{if(o.t!=='path')return false;const l=this.local(o,p),pts=o.closed?[...o.pts,o.pts[0]]:o.pts,k=l.v.s;
+      return pts.some(([x,y],i)=>{const [a,b]=[x*l.v.w*k,y*l.v.h*k],n=pts[i+1]||pts[i],[c,d]=[n[0]*l.v.w*k,n[1]*l.v.h*k],len=(c-a)**2+(d-b)**2,u=len?Math.max(0,Math.min(1,((l.x-a)*(c-a)+(l.y-b)*(d-b))/len)):0;return Math.hypot(l.x-a-u*(c-a),l.y-b-u*(d-b))<o.lw/2+10/this.scale})});
+    if(hit){this.snap();this.pg.objs.splice(this.pg.objs.indexOf(hit),1);this.changed()}}
+  drawStart(e){this.c.setPointerCapture(e.pointerId);const p=this.pt(e);this.stroke=[[p.x,p.y]];if(this.tool==='erase')this.erase(p)}
+  shape(){const a=this.stroke[0],b=this.stroke[this.stroke.length-1],t=this.tool;let pts=this.stroke,closed=false;
+    const x0=Math.min(a[0],b[0]),y0=Math.min(a[1],b[1]),w=Math.abs(b[0]-a[0]),h=Math.abs(b[1]-a[1]),cx=x0+w/2,cy=y0+h/2;
+    if(t==='line')pts=[a,b];
+    if(t==='arrow'){const an=Math.atan2(b[1]-a[1],b[0]-a[0]),L=this.pen.lw*4+10,tip=d=>[b[0]-L*Math.cos(an+d),b[1]-L*Math.sin(an+d)];pts=[a,b,tip(.5),b,tip(-.5)]}
+    if(t==='rect'){pts=[[x0,y0],[x0+w,y0],[x0+w,y0+h],[x0,y0+h]];closed=true}
+    if(t==='tri'){pts=[[cx,y0],[x0+w,y0+h],[x0,y0+h]];closed=true}
+    if(t==='ellipse'){pts=Array.from({length:48},(_,i)=>[cx+Math.cos(i/48*6.2832)*w/2,cy+Math.sin(i/48*6.2832)*h/2]);closed=true}
+    if(t==='star'){pts=Array.from({length:10},(_,i)=>{const r=i%2?.4:1,an=i*Math.PI/5-Math.PI/2;return[cx+Math.cos(an)*w/2*r,cy+Math.sin(an)*h/2*r]});closed=true}
+    return{pts,closed}}
+  drawMove(e){const p=this.pt(e);if(this.tool==='erase')return this.erase(p);this.stroke.push([p.x,p.y]);this.draw();const {pts,closed}=this.shape(),g=this.g,k=this.c.width/this.doc.W;
+    g.save();g.setTransform(k,0,0,k,0,0);g.beginPath();pts.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));if(closed)g.closePath();g.strokeStyle=this.pen.color;g.lineWidth=this.pen.lw*(this.tool==='mark'?3:1);g.globalAlpha=this.tool==='mark'?.4:1;g.lineCap=g.lineJoin='round';g.stroke();g.restore()}
+  drawEnd(){const done=this.tool!=='erase'&&this.stroke.length>1;if(done){const {pts,closed}=this.shape(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(1,Math.max(...xs)-x),h=Math.max(1,Math.max(...ys)-y),mark=this.tool==='mark';
+      this.snap();this.pg.objs.push({t:'path',x,y,w,h,closed,stroke:this.pen.color,lw:this.pen.lw*(mark?3:1),...(mark?{alpha:.4}:{}),pts:pts.map(p=>[(p[0]-x)/w-.5,(p[1]-y)/h-.5])})}
+    this.stroke=null;if(done)this.changed();else this.draw()}
+  add(o){this.snap();this.pg.objs.push(o);this.select(o);this.changed();return o}
+  addImage(file,at){loadImage(this.doc,file,(id,ratio)=>{const w=this.doc.W*.4,h=w/ratio,p=at||{x:this.doc.W/2,y:this.doc.H/2};this.add({t:'image',src:id,x:p.x-w/2,y:p.y-h/2,w,h})})}
+  replaceImage(o){pickFile('image/*',f=>loadImage(this.doc,f,id=>{this.snap();o.src=id;this.changed()}))}
+  dbl(e){const o=this.hit(this.pt(e));if(!o)return;if(o.t==='image')this.replaceImage(o);else if(o.text!==undefined)this.editText(o)}
+  editText(o){const r=this.c.getBoundingClientRect(),v=this.view(o),k=this.scale*v.s;
+    const t=el('textarea',{value:o.text});Object.assign(t.style,{position:'fixed',left:r.left+v.x*this.scale-v.w*k/2+'px',top:r.top+v.y*this.scale-v.h*k/2+'px',width:Math.max(180,v.w*k)+'px',height:Math.max(60,v.h*k)+'px',zIndex:50,font:'16px Arial'});
+    t.onblur=()=>{if(t.value!==o.text){this.snap();o.text=t.value;this.changed()}t.remove()};t.onkeydown=e=>{if(e.key==='Escape')t.blur();e.stopPropagation()};
+    document.body.append(t);t.focus();t.select()}
+  copy(){if(this.sel)this.clip=JSON.stringify(this.sel)}
+  paste(){if(!this.clip)return;const o=JSON.parse(this.clip);o.x+=20;o.y+=20;o.keys?.forEach(k=>{k.x+=20;k.y+=20});this.add(o)}
+  del(){if(!this.sel)return;this.snap();this.pg.objs.splice(this.pg.objs.indexOf(this.sel),1);this.select(null);this.changed()}
+  layer(front){const a=this.pg.objs,i=a.indexOf(this.sel);if(i<0)return;this.snap();a.splice(i,1);front?a.push(this.sel):a.unshift(this.sel);this.changed()}
+  set(prop,val){if(!this.sel)return toast('Click an object first');this.snap();this.sel[prop]=val;this.changed()}
+  context(e){e.preventDefault();if(this.tool)return;this.drag=null;const o=this.hit(this.pt(e));this.select(o);
+    const items=o?[['Copy',()=>this.copy()],['Cut',()=>{this.copy();this.del()}],['Duplicate',()=>{this.copy();this.paste()}],['Delete',()=>this.del()],null,
+      ['Bring to front',()=>this.layer(true)],['Send to back',()=>this.layer(false)],[o.lock?'Unlock':'Lock position',()=>this.set('lock',!o.lock)],
+      ...(o.t==='image'?[['Change photo…',()=>this.replaceImage(o)],['Round / square photo',()=>this.set('round',!o.round)]]:[]),
+      ...(o.text!==undefined?[['Edit text',()=>this.editText(o)]]:[]),...(this.o.menu?.(o)||[])]
+    :[['Paste',()=>this.paste()],['Add text',()=>this.add(newText(this.doc,this.pt(e)))],['Add photo…',()=>{const p=this.pt(e);pickFile('image/*',f=>this.addImage(f,p))}],['Undo',()=>this.undo()],['Redo',()=>this.redo()]];
+    menu(e.clientX,e.clientY,items)}
+  key(e){const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+    if(c&&k==='z')this.undo();else if(c&&k==='y')this.redo();else if(c&&k==='c')this.copy();else if(c&&k==='v')this.paste();else if(c&&k==='x'){this.copy();this.del()}else if(c&&k==='d'){this.copy();this.paste()}
+    else if(k==='delete'||k==='backspace')this.del();
+    else if(k.startsWith('arrow')&&this.sel){const s=this.o.state?this.o.state(this.sel):this.sel,n=e.shiftKey?10:1;this.snap();this.apply(this.sel,{x:s.x+(k==='arrowleft'?-n:k==='arrowright'?n:0),y:s.y+(k==='arrowup'?-n:k==='arrowdown'?n:0)});this.changed()}
+    else return;e.preventDefault()}
+}
+function newText(doc,p){const w=doc.W*.45,h=doc.H*.14;return{t:'text',text:'Your text',x:(p?p.x:doc.W/2)-w/2,y:(p?p.y:doc.H/2)-h/2,w,h,size:Math.round(Math.min(doc.W,doc.H)*.06),color:'#111111',align:'center'}}
+/* Property toolbar shared by all canvas editors */
+function objectBar(host,ed){
+  const b=(t,f)=>el('button',{textContent:t,onclick:f});
+  const color=(label,prop)=>{const i=el('input',{type:'color',value:'#336699'});i.onchange=()=>ed().set(prop,i.value);return el('label',{},label,i)};
+  const font=el('select',{},...['Arial','Georgia','Times New Roman','Verdana','Trebuchet MS','Courier New','Impact','Comic Sans MS','Noto Serif Devanagari'].map(f=>el('option',{textContent:f})));font.onchange=()=>ed().set('font',font.value);
+  const size=el('input',{type:'number',min:6,max:600,value:32,title:'Font size'});size.onchange=()=>ed().set('size',+size.value);
+  host.append(b('↶',()=>ed().undo()),b('↷',()=>ed().redo()),b('+ Text',()=>ed().add(newText(ed().doc))),b('+ Photo',()=>pickFile('image/*',f=>ed().addImage(f))),
+    b('+ Box',()=>ed().add({t:'rect',x:ed().doc.W*.3,y:ed().doc.H*.3,w:ed().doc.W*.3,h:ed().doc.H*.2,fill:'#4a90d9'})),
+    b('+ Circle',()=>ed().add({t:'ellipse',x:ed().doc.W*.4,y:ed().doc.H*.35,w:ed().doc.H*.2,h:ed().doc.H*.2,fill:'#e8a33d'})),
+    font,size,b('B',()=>ed().set('bold',!ed().sel?.bold)),b('I',()=>ed().set('italic',!ed().sel?.italic)),
+    b('⇤',()=>ed().set('align','left')),b('↔',()=>ed().set('align','center')),b('⇥',()=>ed().set('align','right')),
+    color('Text','color'),color('Fill','fill'),
+    b('Page colour',()=>{const i=el('input',{type:'color'});i.onchange=()=>{ed().snap();ed().pg.bg=i.value;ed().changed()};i.click()}))}
+function pageCanvas(ed,page,pxW){const d=ed.doc,k=pxW/d.W,c=el('canvas',{width:Math.round(pxW),height:Math.round(d.H*k)});ed.render(c.getContext('2d'),k,true,page);return c}
+function ready(doc){return Promise.all(Object.keys(doc.assets).map(id=>{getImg(doc,id,()=>{});return IMG[id].decode().catch(()=>{})}))}
+
+/* 30 movement templates: 12 entrances, 12 repeating, 6 exits */
+const clamp=u=>Math.max(0,Math.min(1,u)),ease=u=>1-(1-u)**3,TAU=Math.PI*2;
+const bounceOut=u=>u<.364?7.5625*u*u:u<.727?7.5625*(u-=.545)*u+.75:u<.909?7.5625*(u-=.818)*u+.9375:7.5625*(u-=.955)*u+.984;
+const IN={'Fade in':u=>({a:u}),'Fly from left':(u,W)=>({dx:-W*(1-ease(u))}),'Fly from right':(u,W)=>({dx:W*(1-ease(u))}),'Fly from top':(u,W,H)=>({dy:-H*(1-ease(u))}),'Fly from bottom':(u,W,H)=>({dy:H*(1-ease(u))}),
+  'Zoom in':u=>({s:ease(u),a:u}),'Pop':u=>({s:u<.7?u/.7*1.2:1.2-(u-.7)/.3*.2,a:clamp(u*4)}),'Drop bounce':(u,W,H)=>({dy:-H*(1-bounceOut(u))}),'Spin in':u=>({r:-360*(1-ease(u)),s:ease(u)}),'Flip in':u=>({sx:Math.sin(u*Math.PI/2)}),'Roll in':(u,W)=>({dx:-W*(1-ease(u)),r:-720*(1-ease(u))}),'Draw on':u=>({prog:u})};
+const LOOP={'Bounce':(t,W,H)=>({dy:-Math.abs(Math.sin(t*4))*H*.08}),'Pulse':t=>({s:1+Math.sin(t*4)*.08}),'Heartbeat':t=>({s:1+Math.max(0,Math.sin(t*9))*.15*((t%1.4)<.7?1:0)}),'Shake':(t,W)=>({dx:Math.sin(t*40)*W*.008}),'Wobble':t=>({r:Math.sin(t*8)*6,sx:1+Math.sin(t*8)*.05}),'Swing':t=>({r:Math.sin(t*3)*18}),
+  'Spin':t=>({r:t*180}),'Float':(t,W,H)=>({dy:Math.sin(t*2)*H*.03}),'Blink':t=>({a:(t%1)<.5?1:.15}),'Squash':t=>({sx:1+Math.sin(t*6)*.12,sy:1-Math.sin(t*6)*.12}),'Orbit':(t,W,H)=>({dx:Math.cos(t*2.5)*H*.08-H*.08,dy:Math.sin(t*2.5)*H*.08}),'Zigzag':(t,W,H)=>({dx:Math.asin(Math.sin(t*3))*W*.04,dy:Math.asin(Math.sin(t*9))*H*.02})};
+const OUT={'Fade out':u=>({a:1-u}),'Leave left':(u,W)=>({dx:-W*u*u}),'Leave right':(u,W)=>({dx:W*u*u}),'Leave top':(u,W,H)=>({dy:-H*u*u}),'Zoom out':u=>({s:1-u,a:1-u}),'Spin out':u=>({r:360*u,s:1-u})};
+const MOVE_NAMES=[...Object.keys(IN),...Object.keys(LOOP),...Object.keys(OUT)];
+function motion(o,t,dur,W,H,delay=0){if(!o.move)return null;
+  const m=IN[o.move]?IN[o.move](clamp(t-delay),W,H):LOOP[o.move]?LOOP[o.move](t,W,H):OUT[o.move]?OUT[o.move](clamp(t-(dur-1)),W,H):{};
+  return{dx:0,dy:0,r:0,s:1,sx:1,sy:1,a:1,...m}}
+function moveSelect(ed){const s=el('select',{title:'Movement template'},el('option',{textContent:'✨ Movement (30)…',value:''}),el('option',{textContent:'No movement',value:'none'}));
+  for(const [label,set] of [['Entrance',IN],['Repeating',LOOP],['Exit',OUT]]){const g=el('optgroup',{label});g.append(...Object.keys(set).map(n=>el('option',{textContent:n,value:n})));s.append(g)}
+  s.onchange=()=>{const v=s.value;s.value='';if(v)ed().set('move',v==='none'?'':v);if(v&&v!=='none'&&ed().sel)ed().o.preview?.()};return s}
+function drawBar(host,ed){const colour=el('input',{type:'color',value:'#d62828',title:'Pen colour'}),width=el('select',{title:'Pen width'},...[2,4,8,14,24,40].map(n=>el('option',{textContent:n+' px',value:n})));width.value=8;
+  const sel=el('select',{title:'Drawing tool'},...[['✎ Draw: off',''],['Pen','pen'],['Highlighter','mark'],['Line','line'],['Arrow','arrow'],['Rectangle','rect'],['Ellipse','ellipse'],['Triangle','tri'],['Star','star'],['Eraser (drawings)','erase']].map(([t,v])=>el('option',{textContent:t,value:v})));
+  const sync=()=>{const e=ed();e.tool=sel.value||null;e.pen={color:colour.value,lw:+width.value};e.c.style.cursor=e.tool?'crosshair':'';if(e.tool)e.select(null)};
+  sel.onchange=colour.onchange=width.onchange=sync;host.append(sel,colour,width)}
+/* record a canvas animation to a video file at any size */
+function recordCanvas(name,w,h,fps,frame,audioTracks=[]){if(!window.MediaRecorder){toast('This browser cannot record video. Use Chrome or Edge.');return null}
+  const c=el('canvas',{width:w,height:h}),g=c.getContext('2d');frame(g,w,h);const stream=c.captureStream(fps);audioTracks.forEach(t=>stream.addTrack(t));
+  const type=['video/mp4;codecs=avc1,mp4a','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:Math.min(40e6,w*h*fps*.12)}),chunks=[];
+  rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=()=>saveFile(`${name}-${h}p.${type.startsWith('video/mp4')?'mp4':'webm'}`,new Blob(chunks,{type}));rec.start(200);
+  return{paint:()=>frame(g,w,h),stop:()=>setTimeout(()=>rec.stop(),200)}}
+const SPEEDS=[.25,.5,.75,1,1.25,1.5,2,3,4],RES=[360,480,720,1080,1440,2160],FPS=[24,30,60];
+const pick=(title,list,def,fmt)=>{const s=el('select',{title},...list.map(v=>el('option',{textContent:fmt(v),value:v})));s.value=def;return s};
+/* voice typing and spoken commands */
+function voiceControl(host,handle){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const lang=el('select',{title:'Speech language'},...[['English (India)','en-IN'],['English (US)','en-US'],['English (UK)','en-GB'],['తెలుగు','te-IN'],['हिन्दी','hi-IN'],['தமிழ்','ta-IN'],['ಕನ್ನಡ','kn-IN'],['മലയാളം','ml-IN'],['मराठी','mr-IN'],['বাংলা','bn-IN']].map(([t,v])=>el('option',{textContent:t,value:v})));
+  let rec=null,on=false;const b=el('button',{id:'mic',textContent:'🎤 Speak'});
+  const off=()=>{on=false;b.textContent='🎤 Speak';b.classList.remove('on');rec?.stop()};
+  b.onclick=()=>{if(on)return off();if(!SR)return toast('Speech recognition is not available in this browser. Try Chrome, Edge or Safari.');
+    rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang=lang.value;
+    rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const text=e.results[i][0].transcript.trim();if(e.results[i].isFinal){if(text){handle(text,text.toLowerCase().replace(/[.,!?]+$/,''));toast('Heard: '+text)}}else toast('… '+text)}};
+    rec.onerror=e=>{if(e.error==='no-speech')return;off();toast(e.error==='not-allowed'?'Allow the microphone for this page, then press Speak again':e.error==='network'?'Speech recognition needs an internet connection':'Speech stopped: '+e.error)};
+    rec.onend=()=>{if(on)try{rec.start()}catch(e){off()}};on=true;b.textContent='■ Listening';b.classList.add('on');rec.start()};
+  lang.onchange=()=>{if(on)off()};b.onmousedown=e=>e.preventDefault();
+  host.append(el('span',{style:'margin-left:auto;display:flex;gap:4px'},b,lang))}
+
+const PPTX_BASE={"[Content_Types].xml": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"bin\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.printerSettings\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/ppt/presProps.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presProps+xml\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout7.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/tableStyles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/><Override PartName=\"/ppt/viewProps.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml\"/><\/Types>", "_rels/.rels": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"ppt/presentation.xml\"/><\/Relationships>", "ppt/presentation.xml": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:presentation xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" saveSubsetFonts=\"1\" autoCompressPictures=\"0\"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/><\/p:sldMasterIdLst><p:sldIdLst/><p:sldSz cx=\"12192000\" cy=\"6858000\" type=\"screen4x3\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/><p:defaultTextStyle><a:defPPr><a:defRPr lang=\"en-US\"/><\/a:defPPr><a:lvl1pPr marL=\"0\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl1pPr><a:lvl2pPr marL=\"457200\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl2pPr><a:lvl3pPr marL=\"914400\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl3pPr><a:lvl4pPr marL=\"1371600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl4pPr><a:lvl5pPr marL=\"1828800\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl5pPr><a:lvl6pPr marL=\"2286000\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl6pPr><a:lvl7pPr marL=\"2743200\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl7pPr><a:lvl8pPr marL=\"3200400\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl8pPr><a:lvl9pPr marL=\"3657600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl9pPr><\/p:defaultTextStyle><\/p:presentation>", "ppt/_rels/presentation.xml.rels": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps\" Target=\"presProps.xml\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps\" Target=\"viewProps.xml\"/><Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/><Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles\" Target=\"tableStyles.xml\"/><\/Relationships>", "ppt/presProps.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:presentationPr xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:extLst><p:ext uri=\"{E76CE94A-603C-4142-B9EB-6D1370010A27}\"><p14:discardImageEditData xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"0\"/><\/p:ext><p:ext uri=\"{D31A062A-798A-4329-ABDD-BBA856620510}\"><p14:defaultImageDpi xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"0\"/><\/p:ext><\/p:extLst><\/p:presentationPr>", "ppt/viewProps.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:viewPr xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" lastView=\"sldThumbnailView\"><p:normalViewPr><p:restoredLeft sz=\"15620\"/><p:restoredTop sz=\"94660\"/><\/p:normalViewPr><p:slideViewPr><p:cSldViewPr snapToGrid=\"0\" snapToObjects=\"1\"><p:cViewPr varScale=\"1\"><p:scale><a:sx n=\"124\" d=\"100\"/><a:sy n=\"124\" d=\"100\"/><\/p:scale><p:origin x=\"-1512\" y=\"-112\"/><\/p:cViewPr><p:guideLst><p:guide orient=\"horz\" pos=\"2160\"/><p:guide pos=\"2880\"/><\/p:guideLst><\/p:cSldViewPr><\/p:slideViewPr><p:notesTextViewPr><p:cViewPr><p:scale><a:sx n=\"100\" d=\"100\"/><a:sy n=\"100\" d=\"100\"/><\/p:scale><p:origin x=\"0\" y=\"0\"/><\/p:cViewPr><\/p:notesTextViewPr><p:gridSpacing cx=\"76200\" cy=\"76200\"/><\/p:viewPr>", "ppt/theme/theme1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Office Theme\"><a:themeElements><a:clrScheme name=\"Office\"><a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/><\/a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/><\/a:lt1><a:dk2><a:srgbClr val=\"1F497D\"/><\/a:dk2><a:lt2><a:srgbClr val=\"EEECE1\"/><\/a:lt2><a:accent1><a:srgbClr val=\"4F81BD\"/><\/a:accent1><a:accent2><a:srgbClr val=\"C0504D\"/><\/a:accent2><a:accent3><a:srgbClr val=\"9BBB59\"/><\/a:accent3><a:accent4><a:srgbClr val=\"8064A2\"/><\/a:accent4><a:accent5><a:srgbClr val=\"4BACC6\"/><\/a:accent5><a:accent6><a:srgbClr val=\"F79646\"/><\/a:accent6><a:hlink><a:srgbClr val=\"0000FF\"/><\/a:hlink><a:folHlink><a:srgbClr val=\"800080\"/><\/a:folHlink><\/a:clrScheme><a:fontScheme name=\"Office\"><a:majorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/><a:font script=\"Jpan\" typeface=\"\uff2d\uff33 \uff30\u30b4\u30b7\u30c3\u30af\"/><a:font script=\"Hang\" typeface=\"\ub9d1\uc740 \uace0\ub515\"/><a:font script=\"Hans\" typeface=\"\u5b8b\u4f53\"/><a:font script=\"Hant\" typeface=\"\u65b0\u7d30\u660e\u9ad4\"/><a:font script=\"Arab\" typeface=\"Times New Roman\"/><a:font script=\"Hebr\" typeface=\"Times New Roman\"/><a:font script=\"Thai\" typeface=\"Angsana New\"/><a:font script=\"Ethi\" typeface=\"Nyala\"/><a:font script=\"Beng\" typeface=\"Vrinda\"/><a:font script=\"Gujr\" typeface=\"Shruti\"/><a:font script=\"Khmr\" typeface=\"MoolBoran\"/><a:font script=\"Knda\" typeface=\"Tunga\"/><a:font script=\"Guru\" typeface=\"Raavi\"/><a:font script=\"Cans\" typeface=\"Euphemia\"/><a:font script=\"Cher\" typeface=\"Plantagenet Cherokee\"/><a:font script=\"Yiii\" typeface=\"Microsoft Yi Baiti\"/><a:font script=\"Tibt\" typeface=\"Microsoft Himalaya\"/><a:font script=\"Thaa\" typeface=\"MV Boli\"/><a:font script=\"Deva\" typeface=\"Mangal\"/><a:font script=\"Telu\" typeface=\"Gautami\"/><a:font script=\"Taml\" typeface=\"Latha\"/><a:font script=\"Syrc\" typeface=\"Estrangelo Edessa\"/><a:font script=\"Orya\" typeface=\"Kalinga\"/><a:font script=\"Mlym\" typeface=\"Kartika\"/><a:font script=\"Laoo\" typeface=\"DokChampa\"/><a:font script=\"Sinh\" typeface=\"Iskoola Pota\"/><a:font script=\"Mong\" typeface=\"Mongolian Baiti\"/><a:font script=\"Viet\" typeface=\"Times New Roman\"/><a:font script=\"Uigh\" typeface=\"Microsoft Uighur\"/><a:font script=\"Geor\" typeface=\"Sylfaen\"/><\/a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/><a:font script=\"Jpan\" typeface=\"\uff2d\uff33 \uff30\u30b4\u30b7\u30c3\u30af\"/><a:font script=\"Hang\" typeface=\"\ub9d1\uc740 \uace0\ub515\"/><a:font script=\"Hans\" typeface=\"\u5b8b\u4f53\"/><a:font script=\"Hant\" typeface=\"\u65b0\u7d30\u660e\u9ad4\"/><a:font script=\"Arab\" typeface=\"Arial\"/><a:font script=\"Hebr\" typeface=\"Arial\"/><a:font script=\"Thai\" typeface=\"Cordia New\"/><a:font script=\"Ethi\" typeface=\"Nyala\"/><a:font script=\"Beng\" typeface=\"Vrinda\"/><a:font script=\"Gujr\" typeface=\"Shruti\"/><a:font script=\"Khmr\" typeface=\"DaunPenh\"/><a:font script=\"Knda\" typeface=\"Tunga\"/><a:font script=\"Guru\" typeface=\"Raavi\"/><a:font script=\"Cans\" typeface=\"Euphemia\"/><a:font script=\"Cher\" typeface=\"Plantagenet Cherokee\"/><a:font script=\"Yiii\" typeface=\"Microsoft Yi Baiti\"/><a:font script=\"Tibt\" typeface=\"Microsoft Himalaya\"/><a:font script=\"Thaa\" typeface=\"MV Boli\"/><a:font script=\"Deva\" typeface=\"Mangal\"/><a:font script=\"Telu\" typeface=\"Gautami\"/><a:font script=\"Taml\" typeface=\"Latha\"/><a:font script=\"Syrc\" typeface=\"Estrangelo Edessa\"/><a:font script=\"Orya\" typeface=\"Kalinga\"/><a:font script=\"Mlym\" typeface=\"Kartika\"/><a:font script=\"Laoo\" typeface=\"DokChampa\"/><a:font script=\"Sinh\" typeface=\"Iskoola Pota\"/><a:font script=\"Mong\" typeface=\"Mongolian Baiti\"/><a:font script=\"Viet\" typeface=\"Arial\"/><a:font script=\"Uigh\" typeface=\"Microsoft Uighur\"/><a:font script=\"Geor\" typeface=\"Sylfaen\"/><\/a:minorFont><\/a:fontScheme><a:fmtScheme name=\"Office\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/><\/a:solidFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"50000\"/><a:satMod val=\"300000\"/><\/a:schemeClr><\/a:gs><a:gs pos=\"35000\"><a:schemeClr val=\"phClr\"><a:tint val=\"37000\"/><a:satMod val=\"300000\"/><\/a:schemeClr><\/a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:tint val=\"15000\"/><a:satMod val=\"350000\"/><\/a:schemeClr><\/a:gs><\/a:gsLst><a:lin ang=\"16200000\" scaled=\"1\"/><\/a:gradFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"100000\"/><a:shade val=\"100000\"/><a:satMod val=\"130000\"/><\/a:schemeClr><\/a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:tint val=\"50000\"/><a:shade val=\"100000\"/><a:satMod val=\"350000\"/><\/a:schemeClr><\/a:gs><\/a:gsLst><a:lin ang=\"16200000\" scaled=\"0\"/><\/a:gradFill><\/a:fillStyleLst><a:lnStyleLst><a:ln w=\"9525\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"phClr\"><a:shade val=\"95000\"/><a:satMod val=\"105000\"/><\/a:schemeClr><\/a:solidFill><a:prstDash val=\"solid\"/><\/a:ln><a:ln w=\"25400\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"phClr\"/><\/a:solidFill><a:prstDash val=\"solid\"/><\/a:ln><a:ln w=\"38100\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:solidFill><a:schemeClr val=\"phClr\"/><\/a:solidFill><a:prstDash val=\"solid\"/><\/a:ln><\/a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst><a:outerShdw blurRad=\"40000\" dist=\"20000\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"38000\"/><\/a:srgbClr><\/a:outerShdw><\/a:effectLst><\/a:effectStyle><a:effectStyle><a:effectLst><a:outerShdw blurRad=\"40000\" dist=\"23000\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"35000\"/><\/a:srgbClr><\/a:outerShdw><\/a:effectLst><\/a:effectStyle><a:effectStyle><a:effectLst><a:outerShdw blurRad=\"40000\" dist=\"23000\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"35000\"/><\/a:srgbClr><\/a:outerShdw><\/a:effectLst><a:scene3d><a:camera prst=\"orthographicFront\"><a:rot lat=\"0\" lon=\"0\" rev=\"0\"/><\/a:camera><a:lightRig rig=\"threePt\" dir=\"t\"><a:rot lat=\"0\" lon=\"0\" rev=\"1200000\"/><\/a:lightRig><\/a:scene3d><a:sp3d><a:bevelT w=\"63500\" h=\"25400\"/><\/a:sp3d><\/a:effectStyle><\/a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/><\/a:solidFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"40000\"/><a:satMod val=\"350000\"/><\/a:schemeClr><\/a:gs><a:gs pos=\"40000\"><a:schemeClr val=\"phClr\"><a:tint val=\"45000\"/><a:shade val=\"99000\"/><a:satMod val=\"350000\"/><\/a:schemeClr><\/a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:shade val=\"20000\"/><a:satMod val=\"255000\"/><\/a:schemeClr><\/a:gs><\/a:gsLst><a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"-80000\" r=\"50000\" b=\"180000\"/><\/a:path><\/a:gradFill><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"phClr\"><a:tint val=\"80000\"/><a:satMod val=\"300000\"/><\/a:schemeClr><\/a:gs><a:gs pos=\"100000\"><a:schemeClr val=\"phClr\"><a:shade val=\"30000\"/><a:satMod val=\"200000\"/><\/a:schemeClr><\/a:gs><\/a:gsLst><a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"50000\" r=\"50000\" b=\"50000\"/><\/a:path><\/a:gradFill><\/a:bgFillStyleLst><\/a:fmtScheme><\/a:themeElements><a:objectDefaults><a:spDef><a:spPr/><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/><\/a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/><\/a:fillRef><a:effectRef idx=\"2\"><a:schemeClr val=\"accent1\"/><\/a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/><\/a:fontRef><\/a:style><\/a:spDef><a:lnDef><a:spPr/><a:bodyPr/><a:lstStyle/><a:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/><\/a:lnRef><a:fillRef idx=\"0\"><a:schemeClr val=\"accent1\"/><\/a:fillRef><a:effectRef idx=\"1\"><a:schemeClr val=\"accent1\"/><\/a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/><\/a:fontRef><\/a:style><\/a:lnDef><\/a:objectDefaults><a:extraClrSchemeLst/><\/a:theme>", "ppt/tableStyles.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<a:tblStyleLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\"/>", "ppt/slideMasters/slideMaster1.xml": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sldMaster xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/><\/p:bgRef><\/p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/><\/p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/><\/a:xfrm><\/p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title Placeholder 1\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"title\"/><\/p:nvPr><\/p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"274638\"/><a:ext cx=\"8229600\" cy=\"1143000\"/><\/a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/><\/a:prstGeom><\/p:spPr><p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\" anchor=\"ctr\"><a:normAutofit/><\/a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>Click to edit Master title style<\/a:t><\/a:r><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Text Placeholder 2\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/><\/p:nvPr><\/p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"1600200\"/><a:ext cx=\"8229600\" cy=\"4525963\"/><\/a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/><\/a:prstGeom><\/p:spPr><p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\"><a:normAutofit/><\/a:bodyPr><a:lstStyle/><a:p><a:pPr lvl=\"0\"/><a:r><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>Click to edit Master text styles<\/a:t><\/a:r><\/a:p><a:p><a:pPr lvl=\"1\"/><a:r><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>Second level<\/a:t><\/a:r><\/a:p><a:p><a:pPr lvl=\"2\"/><a:r><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>Third level<\/a:t><\/a:r><\/a:p><a:p><a:pPr lvl=\"3\"/><a:r><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>Fourth level<\/a:t><\/a:r><\/a:p><a:p><a:pPr lvl=\"4\"/><a:r><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>Fifth level<\/a:t><\/a:r><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Date Placeholder 3\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"dt\" sz=\"half\" idx=\"2\"/><\/p:nvPr><\/p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"6356350\"/><a:ext cx=\"2133600\" cy=\"365125\"/><\/a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/><\/a:prstGeom><\/p:spPr><p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle><a:lvl1pPr algn=\"l\"><a:defRPr sz=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"><a:tint val=\"75000\"/><\/a:schemeClr><\/a:solidFill><\/a:defRPr><\/a:lvl1pPr><\/a:lstStyle><a:p><a:fld id=\"{5BCAD085-E8A6-8845-BD4E-CB4CCA059FC4}\" type=\"datetimeFigureOut\"><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>1/27/13<\/a:t><\/a:fld><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"Footer Placeholder 4\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"ftr\" sz=\"quarter\" idx=\"3\"/><\/p:nvPr><\/p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3124200\" y=\"6356350\"/><a:ext cx=\"2895600\" cy=\"365125\"/><\/a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/><\/a:prstGeom><\/p:spPr><p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle><a:lvl1pPr algn=\"ctr\"><a:defRPr sz=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"><a:tint val=\"75000\"/><\/a:schemeClr><\/a:solidFill><\/a:defRPr><\/a:lvl1pPr><\/a:lstStyle><a:p><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Slide Number Placeholder 5\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"sldNum\" sz=\"quarter\" idx=\"4\"/><\/p:nvPr><\/p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6553200\" y=\"6356350\"/><a:ext cx=\"2133600\" cy=\"365125\"/><\/a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/><\/a:prstGeom><\/p:spPr><p:txBody><a:bodyPr vert=\"horz\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle><a:lvl1pPr algn=\"r\"><a:defRPr sz=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"><a:tint val=\"75000\"/><\/a:schemeClr><\/a:solidFill><\/a:defRPr><\/a:lvl1pPr><\/a:lstStyle><a:p><a:fld id=\"{C1FF6DA9-008F-8B48-92A6-B652298478BF}\" type=\"slidenum\"><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>\u2039#\u203a<\/a:t><\/a:fld><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><\/p:spTree><p:extLst><p:ext uri=\"{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}\"><p14:creationId xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"2209977519\"/><\/p:ext><\/p:extLst><\/p:cSld><p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/><p:sldLayoutIdLst><p:sldLayoutId id=\"2147483655\" r:id=\"rId7\"/><\/p:sldLayoutIdLst><p:txStyles><p:titleStyle><a:lvl1pPr algn=\"ctr\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"0\"/><\/a:spcBef><a:buNone/><a:defRPr sz=\"4400\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mj-lt\"/><a:ea typeface=\"+mj-ea\"/><a:cs typeface=\"+mj-cs\"/><\/a:defRPr><\/a:lvl1pPr><\/p:titleStyle><p:bodyStyle><a:lvl1pPr marL=\"342900\" indent=\"-342900\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2022\"/><a:defRPr sz=\"3200\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl1pPr><a:lvl2pPr marL=\"742950\" indent=\"-285750\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2013\"/><a:defRPr sz=\"2800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl2pPr><a:lvl3pPr marL=\"1143000\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2022\"/><a:defRPr sz=\"2400\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl3pPr><a:lvl4pPr marL=\"1600200\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2013\"/><a:defRPr sz=\"2000\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl4pPr><a:lvl5pPr marL=\"2057400\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u00bb\"/><a:defRPr sz=\"2000\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl5pPr><a:lvl6pPr marL=\"2514600\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2022\"/><a:defRPr sz=\"2000\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl6pPr><a:lvl7pPr marL=\"2971800\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2022\"/><a:defRPr sz=\"2000\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl7pPr><a:lvl8pPr marL=\"3429000\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2022\"/><a:defRPr sz=\"2000\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl8pPr><a:lvl9pPr marL=\"3886200\" indent=\"-228600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:spcBef><a:spcPct val=\"20000\"/><\/a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"\u2022\"/><a:defRPr sz=\"2000\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl9pPr><\/p:bodyStyle><p:otherStyle><a:defPPr><a:defRPr lang=\"en-US\"/><\/a:defPPr><a:lvl1pPr marL=\"0\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl1pPr><a:lvl2pPr marL=\"457200\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl2pPr><a:lvl3pPr marL=\"914400\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl3pPr><a:lvl4pPr marL=\"1371600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl4pPr><a:lvl5pPr marL=\"1828800\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl5pPr><a:lvl6pPr marL=\"2286000\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl6pPr><a:lvl7pPr marL=\"2743200\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl7pPr><a:lvl8pPr marL=\"3200400\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl8pPr><a:lvl9pPr marL=\"3657600\" algn=\"l\" defTabSz=\"457200\" rtl=\"0\" eaLnBrk=\"1\" latinLnBrk=\"0\" hangingPunct=\"1\"><a:defRPr sz=\"1800\" kern=\"1200\"><a:solidFill><a:schemeClr val=\"tx1\"/><\/a:solidFill><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><\/a:defRPr><\/a:lvl9pPr><\/p:otherStyle><\/p:txStyles><\/p:sldMaster>", "ppt/slideMasters/_rels/slideMaster1.xml.rels": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout7.xml\"/><Relationship Id=\"rId12\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/><\/Relationships>", "ppt/slideLayouts/slideLayout7.xml": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sldLayout xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/><\/p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/><\/a:xfrm><\/p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Date Placeholder 1\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"dt\" sz=\"half\" idx=\"10\"/><\/p:nvPr><\/p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:fld id=\"{5BCAD085-E8A6-8845-BD4E-CB4CCA059FC4}\" type=\"datetimeFigureOut\"><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>1/27/13<\/a:t><\/a:fld><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Footer Placeholder 2\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"ftr\" sz=\"quarter\" idx=\"11\"/><\/p:nvPr><\/p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Slide Number Placeholder 3\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/><\/p:cNvSpPr><p:nvPr><p:ph type=\"sldNum\" sz=\"quarter\" idx=\"12\"/><\/p:nvPr><\/p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:fld id=\"{C1FF6DA9-008F-8B48-92A6-B652298478BF}\" type=\"slidenum\"><a:rPr lang=\"en-US\" smtClean=\"0\"/><a:t>\u2039#\u203a<\/a:t><\/a:fld><a:endParaRPr lang=\"en-US\"/><\/a:p><\/p:txBody><\/p:sp><\/p:spTree><p:extLst><p:ext uri=\"{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}\"><p14:creationId xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"1212999818\"/><\/p:ext><\/p:extLst><\/p:cSld><p:clrMapOvr><a:masterClrMapping/><\/p:clrMapOvr><\/p:sldLayout>", "ppt/slideLayouts/_rels/slideLayout7.xml.rels": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"../slideMasters/slideMaster1.xml\"/><\/Relationships>"};
+
+const ROWS=1048576,COLS=16384,RH=22,DW=90,HW=60;
+const colName=c=>{let s='';for(c++;c>0;c=Math.floor((c-1)/26))s=String.fromCharCode(65+(c-1)%26)+s;return s};
+const colNum=s=>[...s.toUpperCase()].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+const newSheet=n=>({name:n,cells:{},widths:{}});
+let book=store('cm_book')||{sheets:[newSheet('Sheet1')]},si=0,cur={r:0,c:0},anc={r:0,c:0},r0=0,c0=0,editing=null,sUndo=[],sRedo=[],cache=new Map(),clipS=null;
+const sh=()=>book.sheets[si],key=(r,c)=>r+','+c,cell=(r,c)=>sh().cells[key(r,c)];
+const rng=()=>({r1:Math.min(cur.r,anc.r),r2:Math.max(cur.r,anc.r),c1:Math.min(cur.c,anc.c),c2:Math.max(cur.c,anc.c)});
+const used=()=>Object.keys(sh().cells).map(k=>k.split(',').map(Number));
+const inR=(r,c,a)=>r>=a.r1&&r<=a.r2&&c>=a.c1&&c<=a.c2;
+
+/* formulas */
+class FErr{constructor(m){this.m=m}toString(){return this.m}}
+const TOK=/\s*(?:("(?:[^"]|"")*")|(\$?[A-Za-z]{1,3}\$?\d+)(?![\w(])|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([A-Za-z]+)|(<>|<=|>=|[-+*\/^&=<>(),:%]))/y;
+function lex(s){const t=[];TOK.lastIndex=0;s=s.trimEnd();while(TOK.lastIndex<s.length){const m=TOK.exec(s);if(!m)throw new FErr('#NAME?');
+  t.push(m[1]!==undefined?['s',m[1].slice(1,-1).replace(/""/g,'"')]:m[2]?['ref',m[2]]:m[3]?['n',+m[3]]:m[4]?['f',m[4].toUpperCase()]:['o',m[5]])}return t}
+const pref=s=>{const m=/^\$?([A-Za-z]+)\$?(\d+)$/.exec(s);return{r:+m[2]-1,c:colNum(m[1])}};
+const num=v=>{if(v instanceof FErr)throw v;if(v===''||v===undefined)return 0;const n=Number(v);if(Number.isNaN(n))throw new FErr('#VALUE!');return n};
+const flat=a=>a.flat(Infinity);
+const nums=a=>flat(a).filter(v=>{if(v instanceof FErr)throw v;return typeof v==='number'});
+const crit=c=>{const m=/^(<>|<=|>=|=|<|>)?(.*)$/.exec(String(c)),op=m[1]||'=',x=m[2];return v=>{const n=x!==''&&!isNaN(x),a=n?(v===''?NaN:+v):String(v).toLowerCase(),b=n?+x:x.toLowerCase();return op==='='?a===b:op==='<>'?a!==b:op==='<'?a<b:op==='>'?a>b:op==='<='?a<=b:a>=b}};
+const FN={SUM:a=>nums(a).reduce((x,y)=>x+y,0),AVERAGE:a=>{const n=nums(a);if(!n.length)throw new FErr('#DIV/0!');return FN.SUM(n)/n.length},
+  MIN:a=>{const n=nums(a);return n.length?n.reduce((x,y)=>Math.min(x,y)):0},MAX:a=>{const n=nums(a);return n.length?n.reduce((x,y)=>Math.max(x,y)):0},
+  COUNT:a=>nums(a).length,COUNTA:a=>flat(a).filter(v=>v!=='').length,PRODUCT:a=>nums(a).reduce((x,y)=>x*y,1),
+  ROUND:([x,d=0])=>Math.round(num(x)*10**num(d))/10**num(d),ABS:([x])=>Math.abs(num(x)),INT:([x])=>Math.floor(num(x)),SQRT:([x])=>Math.sqrt(num(x)),POWER:([x,y])=>num(x)**num(y),MOD:([x,y])=>num(x)-num(y)*Math.floor(num(x)/num(y)),
+  IF:([c,a=true,b=false])=>num(c)?a:b,AND:a=>flat(a).every(v=>num(v)),OR:a=>flat(a).some(v=>num(v)),NOT:([a])=>!num(a),
+  CONCAT:a=>flat(a).join(''),CONCATENATE:a=>flat(a).join(''),LEN:([s])=>String(s).length,UPPER:([s])=>String(s).toUpperCase(),LOWER:([s])=>String(s).toLowerCase(),TRIM:([s])=>String(s).trim(),
+  LEFT:([s,n=1])=>String(s).slice(0,n),RIGHT:([s,n=1])=>n?String(s).slice(-n):'',MID:([s,a,n])=>String(s).substr(a-1,n),TODAY:()=>new Date().toLocaleDateString('en-GB'),
+  COUNTIF:([r,c])=>flat([r]).filter(crit(c)).length,SUMIF:([r,c,s])=>{const a=flat([r]),b=s?flat([s]):a,t=crit(c);return a.reduce((x,v,i)=>x+(t(v)&&typeof b[i]==='number'?b[i]:0),0)},
+  VLOOKUP:([k,t,i])=>{const row=t.find(r=>String(r[0]).toLowerCase()===String(k).toLowerCase());if(!row)throw new FErr('#N/A');return row[i-1]}};
+function evaluate(src){const t=lex(src);let i=0;
+  const peek=o=>t[i]&&t[i][0]==='o'&&t[i][1]===o,eat=o=>{if(!peek(o))throw new FErr('#ERROR!');i++};
+  const level=(ops,next)=>()=>{let a=next();while(t[i]&&t[i][0]==='o'&&ops[t[i][1]]){const f=ops[t[i++][1]];a=f(a,next())}return a};
+  const prim=()=>{const x=t[i++];if(!x)throw new FErr('#ERROR!');
+    if(x[0]==='n'||x[0]==='s')return x[1];
+    if(x[0]==='ref'){const a=pref(x[1]);if(!peek(':'))return value(a.r,a.c);i++;if(t[i]?.[0]!=='ref')throw new FErr('#REF!');const b=pref(t[i++][1]);
+      let r2=Math.max(a.r,b.r),c2=Math.max(a.c,b.c);if((r2-Math.min(a.r,b.r))*(c2-Math.min(a.c,b.c))>2e5)throw new FErr('#RANGE!');
+      const rows=[];for(let r=Math.min(a.r,b.r);r<=r2;r++){const row=[];for(let c=Math.min(a.c,b.c);c<=c2;c++)row.push(value(r,c));rows.push(row)}return rows}
+    if(x[0]==='f'){if(x[1]==='TRUE')return true;if(x[1]==='FALSE')return false;eat('(');const args=[];
+      if(x[1]==='IFERROR'){let v,bad=false;const s=i;try{v=cmp();if(v instanceof FErr)bad=true}catch(e){bad=true;i=s;let d=0;while(t[i]&&!(d===0&&peek(','))){if(peek('('))d++;if(peek(')'))d--;i++}}eat(',');const alt=cmp();eat(')');return bad?alt:v}
+      if(!peek(')'))do{args.push(cmp())}while(peek(',')&&++i);eat(')');if(!FN[x[1]])throw new FErr('#NAME?');return FN[x[1]](args)}
+    if(x[1]==='('){const v=cmp();eat(')');return v}
+    if(x[1]==='-')return -num(unary());if(x[1]==='+')return num(unary());throw new FErr('#ERROR!')};
+  const unary=()=>{let v=prim();while(peek('%')){i++;v=num(v)/100}return v};
+  const pow=level({'^':(a,b)=>num(a)**num(b)},unary);
+  const mul=level({'*':(a,b)=>num(a)*num(b),'/':(a,b)=>{if(!num(b))throw new FErr('#DIV/0!');return num(a)/num(b)}},pow);
+  const add=level({'+':(a,b)=>num(a)+num(b),'-':(a,b)=>num(a)-num(b)},mul);
+  const cat=level({'&':(a,b)=>String(a)+String(b)},add);
+  const cmp=level({'=':(a,b)=>a==b,'<>':(a,b)=>a!=b,'<':(a,b)=>a<b,'>':(a,b)=>a>b,'<=':(a,b)=>a<=b,'>=':(a,b)=>a>=b},cat);
+  const v=cmp();if(i<t.length)throw new FErr('#ERROR!');return Array.isArray(v)?v[0][0]:v}
+function value(r,c){const x=cell(r,c);if(!x||x.v===undefined||x.v==='')return '';const k=key(r,c);
+  if(x.v[0]!=='=')return !isNaN(x.v)&&x.v.trim()!==''?+x.v:x.v;
+  if(cache.has(k))return cache.get(k);cache.set(k,new FErr('#CIRC!'));let out;
+  try{out=evaluate(x.v.slice(1))}catch(e){out=e instanceof FErr?e:new FErr('#ERROR!')}cache.set(k,out);return out}
+/* move references: fn gets {r,c,ar,ac}; text inside quotes is left alone */
+function mapRefs(f,fn){if(!f||f[0]!=='=')return f;return f.replace(/"(?:[^"]|"")*"|(?<![\w$])(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(])/g,(m,ac,col,ar,row)=>{if(col===undefined)return m;
+  const x=fn({r:+row-1,c:colNum(col),ar:!!ar,ac:!!ac});return x.r<0||x.c<0?'#REF!':(ac+colName(x.c)+ar+(x.r+1))})}
+const offsetF=(f,dr,dc)=>mapRefs(f,x=>({r:x.ar?x.r:x.r+dr,c:x.ac?x.c:x.c+dc}));
+
+/* grid */
+const width=c=>sh().widths[c]||DW;
+function render(){cache.clear();const box=$('#grid'),W=box.clientWidth,H=box.clientHeight,a=rng(),t=el('table'),cg=el('colgroup',{},el('col',{style:`width:${HW}px`}));
+  const cols=[];for(let c=c0,x=HW;x<W&&c<COLS;c++){cols.push(c);x+=width(c);cg.append(el('col',{style:`width:${width(c)}px`}))}
+  t.style.width=HW+cols.reduce((s,c)=>s+width(c),0)+'px';
+  const head=el('tr',{},el('th',{className:'corner'}));
+  for(const c of cols){const th=el('th',{textContent:colName(c),className:c>=a.c1&&c<=a.c2?'on':''},el('i'));th.dataset.c=c;head.append(th)}
+  t.append(cg,head);
+  for(let r=r0;r<Math.min(ROWS,r0+Math.ceil(H/RH));r++){const tr=el('tr'),th=el('th',{textContent:r+1,className:r>=a.r1&&r<=a.r2?'on':''});th.dataset.r=r;tr.append(th);
+    for(const c of cols){const x=cell(r,c),v=value(r,c),td=el('td');td.dataset.r=r;td.dataset.c=c;
+      td.textContent=typeof v==='number'?fmt(v,x):typeof v==='boolean'?String(v).toUpperCase():String(v);
+      if(typeof v==='number')td.style.textAlign='right';
+      if(x){if(x.b)td.style.fontWeight='bold';if(x.i)td.style.fontStyle='italic';if(x.al)td.style.textAlign=x.al;if(x.fg)td.style.color=x.fg;if(x.bg)td.style.background=x.bg}
+      if(inR(r,c,a))td.classList.add('sel');if(r===cur.r&&c===cur.c)td.classList.add('cur');
+      if(r===a.r2&&c===a.c2)td.append(el('s'));tr.append(td)}
+    t.append(tr)}
+  box.replaceChildren(t);
+  $('#name').value=colName(cur.c)+(cur.r+1);if(document.activeElement!==$('#fx'))$('#fx').value=cell(cur.r,cur.c)?.v||'';
+  let mr=0,mc=0;for(const [r,c] of used()){mr=Math.max(mr,r);mc=Math.max(mc,c)}
+  const vs=$('#vs'),hs=$('#hs');vs.max=Math.min(ROWS-1,Math.max(mr,r0,100)+100);vs.value=r0;hs.max=Math.min(COLS-1,Math.max(mc,c0,26)+10);hs.value=c0;
+  let n=0,s=0,all=0;for(const [r,c] of used())if(inR(r,c,a)){const v=value(r,c);if(v!=='')all++;if(typeof v==='number'){n++;s+=v}}
+  $('#stat').textContent=all>1?`Count: ${all}`+(n?`   Sum: ${+s.toFixed(6)}   Average: ${+(s/n).toFixed(6)}`:''):'';
+  $('#tabs').replaceChildren(...book.sheets.map((x,i)=>{const b=el('button',{textContent:x.name,className:i===si?'on':'',onclick:()=>{commit();si=i;cur={r:0,c:0};anc={r:0,c:0};r0=c0=0;sUndo=[];sRedo=[];render()}});
+    b.ondblclick=()=>renameSheet(i);b.oncontextmenu=e=>{e.preventDefault();menu(e.clientX,e.clientY,[['Rename',()=>renameSheet(i)],['Delete sheet',()=>{if(book.sheets.length>1&&confirm('Delete '+x.name+'?')){book.sheets.splice(i,1);si=0;sUndo=[];sRedo=[];persist();render()}}]])};return b}),
+    el('button',{textContent:'+',title:'New sheet',onclick:()=>{let n=book.sheets.length+1;while(book.sheets.some(s=>s.name==='Sheet'+n))n++;book.sheets.push(newSheet('Sheet'+n));si=book.sheets.length-1;sUndo=[];sRedo=[];persist();render()}}))}
+function renameSheet(i){const n=prompt('Sheet name',book.sheets[i].name);if(n){book.sheets[i].name=n.replace(/[\\\/?*\[\]:]/g,'').slice(0,31)||book.sheets[i].name;persist();render()}}
+const fmt=(v,x)=>x?.nf==='inr'?'₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):x?.nf==='pct'?+(v*100).toFixed(2)+'%':x?.nf==='2dp'?v.toFixed(2):String(+v.toPrecision(12));
+function persist(){store('cm_book',book)}
+function snapS(){sUndo.push(JSON.stringify([sh().cells,sh().widths]));if(sUndo.length>50)sUndo.shift();sRedo=[]}
+function histS(a,b){if(!a.length)return;b.push(JSON.stringify([sh().cells,sh().widths]));[sh().cells,sh().widths]=JSON.parse(a.pop());persist();render()}
+function setV(r,c,v){const k=key(r,c),x=sh().cells[k]||{};x.v=v;if(v===''&&Object.keys(x).length===1)delete sh().cells[k];else sh().cells[k]=x}
+function reveal(){const box=$('#grid'),vis=Math.max(1,Math.floor(box.clientHeight/RH)-2);
+  if(cur.r<r0)r0=cur.r;else if(cur.r>r0+vis)r0=cur.r-vis;
+  if(cur.c<c0)c0=cur.c;else{let w=HW;for(let c=cur.c;c>=c0;c--){w+=width(c);if(w>box.clientWidth&&c<cur.c){c0=c+1;break}}}}
+function go(r,c,extend){cur={r:Math.max(0,Math.min(ROWS-1,r)),c:Math.max(0,Math.min(COLS-1,c))};if(!extend)anc={...cur};reveal();render()}
+function startEdit(text){if(editing)return;const td=$(`td[data-r="${cur.r}"][data-c="${cur.c}"]`);if(!td)return;
+  const i=el('input',{className:'edit',value:text??cell(cur.r,cur.c)?.v??''});td.append(i);editing={i,r:cur.r,c:cur.c,typed:text!==undefined};i.focus();
+  i.onblur=()=>commit();i.oninput=()=>$('#fx').value=i.value;
+  i.onkeydown=e=>{e.stopPropagation();const k=e.key;if(k==='Enter'){e.preventDefault();commit();go(cur.r+(e.shiftKey?-1:1),cur.c)}else if(k==='Tab'){e.preventDefault();commit();go(cur.r,cur.c+(e.shiftKey?-1:1))}
+    else if(k==='Escape'){editing=null;render();$('#grid').focus()}else if(editing.typed&&k.startsWith('Arrow')){e.preventDefault();commit();arrow(k)}}}
+function commit(){if(!editing)return;const {i,r,c}=editing;editing=null;if(i.value!==(sh().cells[key(r,c)]?.v||'')){snapS();setV(r,c,i.value);persist()}render();$('#grid').focus()}
+const arrow=(k,x)=>go(cur.r+(k==='ArrowDown'?1:k==='ArrowUp'?-1:0),cur.c+(k==='ArrowRight'?1:k==='ArrowLeft'?-1:0),x);
+function eachUsed(a,fn){for(const [r,c] of used())if(inR(r,c,a))fn(r,c)}
+function clearSel(){snapS();eachUsed(rng(),(r,c)=>setV(r,c,''));persist();render()}
+function style(prop,val){const a=rng();if((a.r2-a.r1+1)*(a.c2-a.c1+1)>50000)return toast('Select a smaller range to format');snapS();
+  if(val==='toggle')val=!cell(a.r1,a.c1)?.[prop];
+  for(let r=a.r1;r<=a.r2;r++)for(let c=a.c1;c<=a.c2;c++){const x=sh().cells[key(r,c)]||{v:''};x[prop]=val;sh().cells[key(r,c)]=x}persist();render()}
+function copySel(cut){const a=rng();let mr=a.r1,mc=a.c1;eachUsed(a,(r,c)=>{mr=Math.max(mr,r);mc=Math.max(mc,c)});
+  if(a.r2-a.r1<500)mr=a.r2;if(a.c2-a.c1<100)mc=a.c2;
+  const rows=[];for(let r=a.r1;r<=mr;r++){const row=[];for(let c=a.c1;c<=mc;c++)row.push(cell(r,c)?{...cell(r,c)}:null);rows.push(row)}
+  cache.clear();const text=rows.map((row,i)=>row.map((x,j)=>String(value(a.r1+i,a.c1+j))).join('\t')).join('\n');clipS={rows,r:a.r1,c:a.c1,text,cut};return text}
+function pasteText(text){commit();const a=rng();snapS();
+  if(clipS&&text.replace(/\r/g,'').replace(/\n$/,'')===clipS.text.replace(/\n$/,'')){const {rows,cut}=clipS,h=rows.length,w=rows[0].length;
+    if(cut){rows.forEach((row,i)=>row.forEach((x,j)=>delete sh().cells[key(clipS.r+i,clipS.c+j)]));clipS=null}
+    const th=Math.max(h,Math.min(a.r2-a.r1+1,5000)),tw=Math.max(w,Math.min(a.c2-a.c1+1,200));
+    for(let i=0;i<th;i++)for(let j=0;j<tw;j++){const x=rows[i%h][j%w],r=a.r1+i,c=a.c1+j;if(!x){delete sh().cells[key(r,c)];continue}
+      sh().cells[key(r,c)]={...x,v:cut?x.v:offsetF(x.v,a.r1-copyOrigin.r+i-i%h,a.c1-copyOrigin.c+j-j%w)}}
+  }else text.replace(/\r/g,'').replace(/\n$/,'').split('\n').forEach((line,i)=>line.split('\t').forEach((v,j)=>setV(a.r1+i,a.c1+j,v)));
+  persist();render()}
+function insDel(axis,del){const a=rng(),from=axis==='r'?a.r1:a.c1,n=(axis==='r'?a.r2-a.r1:a.c2-a.c1)+1,d=del?-n:n;snapS();
+  const out={};for(const [k,x] of Object.entries(sh().cells)){let [r,c]=k.split(',').map(Number);let p=axis==='r'?r:c;
+    if(del&&p>=from&&p<from+n)continue;if(p>=from)p+=d;if(axis==='r')r=p;else c=p;
+    x.v=mapRefs(x.v,q=>{let z=q[axis];if(del&&z>=from&&z<from+n)z=-1;else if(z>=from)z+=d;return{...q,[axis]:z}});out[key(r,c)]=x}
+  sh().cells=out;if(axis==='c'){const w={};for(const [k,v] of Object.entries(sh().widths)){let p=+k;if(del&&p>=from&&p<from+n)continue;w[p>=from?p+d:p]=v}sh().widths=w}
+  persist();render()}
+function fill(src,to){snapS();const h=src.r2-src.r1+1,w=src.c2-src.c1+1;
+  for(let r=to.r1;r<=to.r2;r++)for(let c=to.c1;c<=to.c2;c++){if(inR(r,c,src))continue;
+    const sr=src.r1+(((r-src.r1)%h)+h)%h,sc=src.c1+(((c-src.c1)%w)+w)%w,x=cell(sr,sc);if(!x){delete sh().cells[key(r,c)];continue}
+    let v=offsetF(x.v,r-sr,c-sc);
+    /* continue number series such as 1,2,3 */
+    const vertical=to.r2>src.r2&&w>=1,a=cell(vertical?src.r1:r,vertical?c:src.c1),b=cell(vertical?src.r1+1:r,vertical?c:src.c1+1);
+    if((vertical?h:w)>1&&a&&b&&a.v!==''&&!isNaN(a.v)&&!isNaN(b.v))v=String(+a.v+(+b.v-+a.v)*(vertical?r-src.r1:c-src.c1));
+    sh().cells[key(r,c)]={...x,v}}
+  persist();render()}
+function sortSel(dir){const a=rng();let mr=a.r1;eachUsed(a,r=>mr=Math.max(mr,r));snapS();let mc=a.c1;for(const [r,c] of used())if(r>=a.r1&&r<=mr)mc=Math.max(mc,c);
+  const rows=[];cache.clear();for(let r=a.r1;r<=mr;r++){const row=[];for(let c=0;c<=mc;c++)row.push(sh().cells[key(r,c)]);rows.push({row,k:value(r,cur.c),r})}
+  rows.sort((x,y)=>x.k===''?1:y.k===''?-1:dir*(typeof x.k==='number'&&typeof y.k==='number'?x.k-y.k:String(x.k).localeCompare(String(y.k))));
+  rows.forEach((o,i)=>o.row.forEach((x,c)=>{const r=a.r1+i;if(x)sh().cells[key(r,c)]={...x,v:offsetF(x.v,r-o.r,0)};else delete sh().cells[key(r,c)]}));persist();render()}
+function sheetMenu(e){const a=rng(),rn=a.r2-a.r1+1,cn=a.c2-a.c1+1;
+  menu(e.clientX,e.clientY,[['Cut',()=>doCopy(true)],['Copy',()=>doCopy(false)],['Paste',()=>navigator.clipboard?.readText().then(pasteText).catch(()=>clipS?pasteText(clipS.text):toast('Press Ctrl+V to paste'))],null,
+    ['Insert row(s) above',()=>insDel('r')],['Delete row(s)',()=>insDel('r',true)],['Insert column(s) left',()=>insDel('c')],['Delete column(s)',()=>insDel('c',true)],null,
+    ['Clear contents',clearSel],['Sort A → Z',()=>sortSel(1)],['Sort Z → A',()=>sortSel(-1)],['Number: ₹',()=>style('nf','inr')],['Number: %',()=>style('nf','pct')],['Number: 0.00',()=>style('nf','2dp')],['Number: general',()=>style('nf','')]])}
+function doCopy(cut){const t=copySel(cut);copyOrigin={r:clipS.r,c:clipS.c};navigator.clipboard?.writeText(t).catch(()=>{})}
+let copyOrigin={r:0,c:0};
+
+/* files */
+function xlsxBlob(){const f={},n=book.sheets.length,styles=['<xf/>'],fonts=['<font><sz val="11"/><name val="Calibri"/></font>'],fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'],seen={};
+  const argb=c=>'FF'+c.slice(1).toUpperCase();
+  const sid=x=>{const k=JSON.stringify([x.b,x.i,x.al,x.fg,x.bg,x.nf]);if(k===JSON.stringify([null,null,null,null,null,null]))return 0;if(seen[k])return seen[k];
+    fonts.push(`<font>${x.b?'<b/>':''}${x.i?'<i/>':''}<sz val="11"/>${x.fg?`<color rgb="${argb(x.fg)}"/>`:''}<name val="Calibri"/></font>`);
+    let fi=0;if(x.bg){fills.push(`<fill><patternFill patternType="solid"><fgColor rgb="${argb(x.bg)}"/></patternFill></fill>`);fi=fills.length-1}
+    const nf={pct:10,'2dp':2,inr:164}[x.nf]||0;styles.push(`<xf numFmtId="${nf}" fontId="${fonts.length-1}" fillId="${fi}" applyNumberFormat="1" applyFont="1" applyFill="1">${x.al?`<alignment horizontal="${x.al}"/>`:''}</xf>`);return seen[k]=styles.length-1};
+  const keep=si;
+  book.sheets.forEach((s,i)=>{si=i;cache.clear();const rows={};for(const [k,x] of Object.entries(s.cells)){const [r,c]=k.split(',').map(Number);(rows[r]=rows[r]||[]).push([c,x])}
+    const data=Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>`<row r="${r+1}">`+rows[r].sort((a,b)=>a[0]-b[0]).map(([c,x])=>{const ref=colName(c)+(r+1),st=sid(x),v=value(r,c),isF=x.v&&x.v[0]==='=';
+      const fx=isF?`<f>${xesc(x.v.slice(1))}</f>`:'';
+      if(v==='')return `<c r="${ref}" s="${st}">${fx}</c>`;
+      if(typeof v==='number'&&isFinite(v))return `<c r="${ref}" s="${st}">${fx}<v>${v}</v></c>`;
+      if(typeof v==='boolean')return `<c r="${ref}" s="${st}" t="b">${fx}<v>${+v}</v></c>`;
+      return isF?`<c r="${ref}" s="${st}" t="str">${fx}<v>${xesc(v)}</v></c>`:`<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`}).join('')+'</row>').join('');
+    const cols=Object.entries(s.widths).sort((a,b)=>a[0]-b[0]).map(([c,w])=>`<col min="${+c+1}" max="${+c+1}" width="${(w/7).toFixed(1)}" customWidth="1"/>`).join('');
+    f[`xl/worksheets/sheet${i+1}.xml`]=`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols?`<cols>${cols}</cols>`:''}<sheetData>${data}</sheetData></worksheet>`});
+  si=keep;cache.clear();
+  const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',T='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  f['[Content_Types].xml']=`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/>${book.sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${T}worksheet+xml"/>`).join('')}</Types>`;
+  f['_rels/.rels']=`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  f['xl/workbook.xml']=`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${book.sheets.map((s,i)=>`<sheet name="${xesc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`;
+  f['xl/_rels/workbook.xml.rels']=`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${book.sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${n+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`;
+  f['xl/styles.xml']=`<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0.00"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${styles.length}">${styles.join('')}</cellXfs></styleSheet>`;
+  return zip(f,T+'sheet')}
+async function openSheetFile(file){try{
+  if(/\.xlsx$/i.test(file.name)){const z=await unzip(await file.arrayBuffer()),X=s=>new DOMParser().parseFromString(s,'application/xml'),all=(d,n)=>[...d.getElementsByTagNameNS('*',n)];
+    const ss=z['xl/sharedStrings.xml']?all(X(z['xl/sharedStrings.xml']),'si').map(x=>all(x,'t').map(t=>t.textContent).join('')):[];
+    const rels={};all(X(z['xl/_rels/workbook.xml.rels']),'Relationship').forEach(r=>rels[r.getAttribute('Id')]=r.getAttribute('Target').replace(/^\/?(xl\/)?/,'xl/'));
+    const sheets=all(X(z['xl/workbook.xml']),'sheet').map(s=>{const out=newSheet(s.getAttribute('name')),shared={};
+      for(const c of all(X(z[rels[s.getAttribute('r:id')]]||'<a/>'),'c')){const {r,c:col}=pref(c.getAttribute('r')),f=all(c,'f')[0],v=all(c,'v')[0]?.textContent??'',t=c.getAttribute('t');
+        let out_v=t==='s'?ss[+v]:t==='inlineStr'?all(c,'t').map(x=>x.textContent).join(''):t==='b'?(v==='1'?'TRUE':'FALSE'):v;
+        if(f){const id=f.getAttribute('si');if(f.textContent){out_v='='+f.textContent;if(id!==null)shared[id]={f:out_v,r,c:col}}else if(shared[id])out_v=offsetF(shared[id].f,r-shared[id].r,col-shared[id].c)}
+        if(out_v!=='')out.cells[key(r,col)]={v:String(out_v)}}
+      return out});
+    book={sheets}}
+  else{const text=await file.text(),sep=/\.tsv$/i.test(file.name)?'\t':',',s=newSheet('Sheet1');let r=0,c=0,v='',q=false;
+    const push=()=>{if(v!=='')s.cells[key(r,c)]={v};v=''};
+    for(let i=0;i<text.length;i++){const ch=text[i];if(q){if(ch==='"'){if(text[i+1]==='"'){v+='"';i++}else q=false}else v+=ch}else if(ch==='"')q=true;else if(ch===sep){push();c++}else if(ch==='\n'){push();r++;c=0}else if(ch!=='\r')v+=ch}push();book={sheets:[s]}}
+  si=0;cur={r:0,c:0};anc={r:0,c:0};r0=c0=0;sUndo=[];sRedo=[];persist();render();toast('Opened '+file.name)}catch(e){toast('Could not open: '+e.message)}}
+function csvBlob(){cache.clear();let mr=0,mc=0;for(const [r,c] of used()){mr=Math.max(mr,r);mc=Math.max(mc,c)}const out=[];
+  for(let r=0;r<=mr;r++){const row=[];for(let c=0;c<=mc;c++){const v=String(value(r,c));row.push(/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v)}out.push(row.join(','))}return new Blob(['﻿'+out.join('\r\n')],{type:'text/csv'})}
+
+function initSheet(){const g=$('#grid');g.tabIndex=0;let drag=null,pan=null,wantEdit=false;
+  /* open the cell editor on click, after the browser's own touch focus handling, so the phone keyboard stays up */
+  g.addEventListener('click',()=>{if(wantEdit){wantEdit=false;startEdit()}});
+  const at=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest('#grid td,#grid th');
+  g.addEventListener('pointerdown',e=>{if(e.target.className==='edit')return;const t=e.target;if(editing)commit();const cellEl=t.closest('td,th');if(!cellEl)return;
+    const r=cellEl.dataset.r===undefined?null:+cellEl.dataset.r,c=cellEl.dataset.c===undefined?null:+cellEl.dataset.c;
+    if(e.pointerType==='touch'&&t.tagName!=='I'&&t.tagName!=='S'){pan={x:e.clientX,y:e.clientY,r0,c0,r,c,moved:false};return}
+    if(e.button===2){const a=rng(),inside=r===null&&c===null?true:r===null?c>=a.c1&&c<=a.c2&&a.r2===ROWS-1:c===null?r>=a.r1&&r<=a.r2&&a.c2===COLS-1:inR(r,c,a);if(inside)return}
+    e.preventDefault();g.focus();
+    if(t.tagName==='I'){drag={mode:'width',c,x:e.clientX,w:width(c)};snapS()}
+    else if(t.tagName==='S'){drag={mode:'fill',src:rng()}}
+    else if(r===null&&c===null){anc={r:0,c:0};cur={r:ROWS-1,c:COLS-1};render()}
+    else if(r===null){anc={r:ROWS-1,c:e.shiftKey?anc.c:c};cur={r:0,c};drag={mode:'col'};render()}
+    else if(c===null){anc={r:e.shiftKey?anc.r:r,c:COLS-1};cur={r,c:0};drag={mode:'row'};render()}
+    else{cur={r,c};if(!e.shiftKey)anc={r,c};drag={mode:'cell'};render()}});
+  addEventListener('pointermove',e=>{if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(pan.moved||Math.hypot(dx,dy)>10){pan.moved=true;r0=Math.max(0,Math.min(ROWS-1,pan.r0-Math.round(dy/RH)));c0=Math.max(0,Math.min(COLS-1,pan.c0-Math.round(dx/DW)));render()}return}
+    if(!drag)return;
+    if(drag.mode==='width'){sh().widths[drag.c]=Math.max(30,drag.w+e.clientX-drag.x);render();return}
+    const x=at(e);if(!x)return;const r=+x.dataset.r,c=+x.dataset.c;
+    if(drag.mode==='cell'||drag.mode==='fill'){if(isNaN(r)||isNaN(c))return;if(drag.mode==='cell'){if(r!==cur.r||c!==cur.c){cur={r,c};render()}}
+      else{const s=drag.src;const to=Math.abs(r-s.r2)>=Math.abs(c-s.c2)?{r1:s.r1,r2:Math.max(r,s.r2),c1:s.c1,c2:s.c2}:{r1:s.r1,r2:s.r2,c1:s.c1,c2:Math.max(c,s.c2)};drag.to=to;anc={r:to.r1,c:to.c1};cur={r:to.r2,c:to.c2};render()}}
+    else if(drag.mode==='col'&&!isNaN(c)&&c!==cur.c){cur={r:0,c};render()}
+    else if(drag.mode==='row'&&!isNaN(r)&&r!==cur.r){cur={r,c:0};render()}});
+  addEventListener('pointercancel',()=>{pan=null;drag=null});
+  addEventListener('pointerup',()=>{if(pan){const {r,c,moved}=pan;pan=null;if(!moved&&!lpFired){g.focus();
+      if(r===null&&c!==null){anc={r:ROWS-1,c};cur={r:0,c};render()}else if(c===null&&r!==null){anc={r,c:COLS-1};cur={r,c:0};render()}
+      else if(r!==null){if(r===cur.r&&c===cur.c&&r===anc.r&&c===anc.c)wantEdit=true;else{cur={r,c};anc={r,c};render()}}}}
+    if(drag?.mode==='fill'&&drag.to)fill(drag.src,drag.to);if(drag?.mode==='width')persist();drag=null});
+  g.addEventListener('dblclick',e=>{if(e.target.closest('td'))startEdit()});
+  g.addEventListener('contextmenu',e=>{if(e.target.className==='edit')return;e.preventDefault();pan=null;
+    const td=e.target.closest('td');if(td&&!inR(+td.dataset.r,+td.dataset.c,rng())){cur={r:+td.dataset.r,c:+td.dataset.c};anc={...cur};render()}sheetMenu(e)});
+  let ax=0,ay=0;g.addEventListener('wheel',e=>{e.preventDefault();commit();const k=e.deltaMode===1?20:1;ax+=(e.shiftKey?e.deltaY:e.deltaX)*k;ay+=(e.shiftKey?0:e.deltaY)*k;
+    const dr=Math.trunc(ay/RH),dc=Math.trunc(ax/DW);ay-=dr*RH;ax-=dc*DW;if(dr||dc){r0=Math.max(0,Math.min(ROWS-1,r0+dr));c0=Math.max(0,Math.min(COLS-1,c0+dc));render()}},{passive:false});
+  g.addEventListener('keydown',e=>{if(editing)return;const k=e.key,ctl=e.ctrlKey||e.metaKey,l=k.toLowerCase();
+    if(ctl){if(l==='z')histS(sUndo,sRedo);else if(l==='y')histS(sRedo,sUndo);else if(l==='b')style('b','toggle');else if(l==='i')style('i','toggle');
+      else if(l==='a'){anc={r:0,c:0};cur={r:ROWS-1,c:COLS-1};render()}else if(l==='s')saveFile('workbook.xlsx',xlsxBlob());
+      else if(k==='ArrowDown'||k==='ArrowRight'){let m=0;for(const [r,c] of used()){if(k==='ArrowDown'&&c===cur.c)m=Math.max(m,r);if(k==='ArrowRight'&&r===cur.r)m=Math.max(m,c)}
+        k==='ArrowDown'?go(m>cur.r?m:ROWS-1,cur.c,e.shiftKey):go(cur.r,m>cur.c?m:COLS-1,e.shiftKey)}
+      else if(k==='ArrowUp')go(0,cur.c,e.shiftKey);else if(k==='ArrowLeft'||k==='Home')go(k==='Home'?0:cur.r,0,e.shiftKey);else return}
+    else if(k.startsWith('Arrow'))arrow(k,e.shiftKey);else if(k==='Enter')go(cur.r+(e.shiftKey?-1:1),cur.c);else if(k==='Tab')go(cur.r,cur.c+(e.shiftKey?-1:1));
+    else if(k==='PageDown')go(cur.r+20,cur.c,e.shiftKey);else if(k==='PageUp')go(cur.r-20,cur.c,e.shiftKey);else if(k==='Home')go(cur.r,0,e.shiftKey);
+    else if(k==='Delete'||k==='Backspace')clearSel();else if(k==='F2')startEdit();else if(k.length===1&&!e.altKey)startEdit(k);else return;e.preventDefault()});
+  for(const ev of ['copy','cut'])g.addEventListener(ev,e=>{if(editing)return;e.preventDefault();e.clipboardData.setData('text/plain',copySel(ev==='cut'));copyOrigin={r:clipS.r,c:clipS.c}});
+  g.addEventListener('paste',e=>{if(editing)return;e.preventDefault();pasteText(e.clipboardData.getData('text/plain'))});
+  $('#fx').onkeydown=e=>{if(e.key==='Enter'){snapS();setV(cur.r,cur.c,$('#fx').value);persist();g.focus();go(cur.r+1,cur.c)}};
+  $('#name').onkeydown=e=>{if(e.key!=='Enter')return;const m=e.target.value.trim().toUpperCase().split(':');if(m.every(x=>/^[A-Z]{1,3}\d+$/.test(x))){const a=pref(m[0]);g.focus();go(a.r,a.c);if(m[1]){anc=a;const b=pref(m[1]);cur=b;render()}}else toast('Type a cell such as AB250')};
+  $('#vs').oninput=e=>{r0=+e.target.value;render()};$('#hs').oninput=e=>{c0=+e.target.value;render()};
+}
+
+const btn=(t,f,title)=>el('button',{textContent:t,onclick:f,title:title||t});
+const colorBtn=(label,fn,v)=>{const i=el('input',{type:'color',value:v});i.onchange=()=>fn(i.value);return el('label',{},label,i)};
+/* spreadsheet toolbar */
+$('#xbar').append(btn('New',()=>{if(confirm('Start a new empty workbook?')){book={sheets:[newSheet('Sheet1')]};si=0;sUndo=[];sRedo=[];persist();go(0,0)}}),
+  btn('Open…',()=>pickFile('.xlsx,.csv,.tsv',openSheetFile)),btn('Save .xlsx',()=>saveFile('workbook.xlsx',xlsxBlob())),btn('Save .csv',()=>saveFile(sh().name+'.csv',csvBlob())),
+  btn('↶',()=>histS(sUndo,sRedo)),btn('↷',()=>histS(sRedo,sUndo)),btn('B',()=>style('b','toggle')),btn('I',()=>style('i','toggle')),
+  btn('⇤',()=>style('al','left')),btn('↔',()=>style('al','center')),btn('⇥',()=>style('al','right')),colorBtn('Text',v=>style('fg',v),'#000000'),colorBtn('Fill',v=>style('bg',v),'#fff2a8'),
+  btn('∑ Sum',()=>{const a=rng();if(a.r1===a.r2&&a.c1===a.c2){let r=cur.r-1;while(r>=0&&cell(r,cur.c)?.v)r--;if(r===cur.r-1)return toast('Select the numbers first');snapS();setV(cur.r,cur.c,`=SUM(${colName(cur.c)}${r+2}:${colName(cur.c)}${cur.r})`)}
+    else{snapS();let mr=a.r1;eachUsed(a,r=>mr=Math.max(mr,r));for(let c=a.c1;c<=Math.min(a.c2,a.c1+500);c++)setV(mr+1,c,`=SUM(${colName(c)}${a.r1+1}:${colName(c)}${mr+1})`)}persist();render()}),
+  btn('Sort A→Z',()=>sortSel(1)));
+
+/* slides */
+const deck=store('cm_deck')||{W:1280,H:720,assets:{},pages:[]};
+const txt=(text,x,y,w,h,size,more={})=>({t:'text',text,x,y,w,h,size,color:'#1d1d1f',align:'center',...more});
+const newSlide=()=>({bg:'#ffffff',objs:[txt('Slide title',90,60,1100,110,64,{bold:true}),txt('Click twice to type your text',90,220,1100,420,34,{align:'left'})]});
+if(!deck.pages.length)deck.pages=[newSlide()];
+let thumbTimer;
+let showT=null;const speedSel=pick('Animation speed',SPEEDS,1,v=>'Speed '+v+'×'),resSel=pick('Export resolution',RES,1080,v=>v===2160?'4K (2160p)':v+'p'),fpsSel=pick('Frames per second',FPS,30,v=>v+' fps');
+const slideMove=(o,page)=>showT===null?null:motion(o,showT,5,1280,720,page.objs.filter(q=>IN[q.move]).indexOf(o)*.5);
+const ed=new Editor($('#slide'),()=>deck,{motion:slideMove,preview:()=>present(ed.page),change:()=>{store('cm_deck',deck);clearTimeout(thumbTimer);thumbTimer=setTimeout(thumbs,150)}});
+function thumbs(){$('#thumbs').replaceChildren(...deck.pages.map((p,i)=>{const c=pageCanvas(ed,p,320);c.className='thumb'+(i===ed.page?' on':'');c.draggable=true;
+  c.onclick=()=>goSlide(i);c.oncontextmenu=e=>{e.preventDefault();goSlide(i);menu(e.clientX,e.clientY,[['New slide',addSlide],['Duplicate slide',dupSlide],['Move up',()=>moveSlide(i,i-1)],['Move down',()=>moveSlide(i,i+1)],['Delete slide',delSlide]])};
+  c.ondragstart=e=>e.dataTransfer.setData('text/plain',i);c.ondragover=e=>e.preventDefault();c.ondrop=e=>{e.preventDefault();moveSlide(+e.dataTransfer.getData('text/plain'),i)};return c}))}
+function goSlide(i){ed.page=Math.max(0,Math.min(deck.pages.length-1,i));ed.sel=null;ed.draw();thumbs()}
+function addSlide(){ed.snap();deck.pages.splice(ed.page+1,0,newSlide());ed.page++;ed.sel=null;ed.changed()}
+function dupSlide(){ed.snap();deck.pages.splice(ed.page+1,0,JSON.parse(JSON.stringify(ed.pg)));ed.page++;ed.sel=null;ed.changed()}
+function delSlide(){if(deck.pages.length<2)return toast('A deck needs one slide');ed.snap();deck.pages.splice(ed.page,1);ed.page=Math.min(ed.page,deck.pages.length-1);ed.sel=null;ed.changed()}
+function moveSlide(a,b){if(b<0||b>=deck.pages.length||a===b)return;ed.snap();deck.pages.splice(b,0,...deck.pages.splice(a,1));ed.page=b;ed.changed()}
+function loadDeck(file){file.text().then(t=>{const d=JSON.parse(t);if(!d.pages?.[0]?.objs||d.W!==1280)throw 0;Object.assign(deck,d);ed.undoS=[];ed.redoS=[];goSlide(0);store('cm_deck',deck)}).catch(()=>toast('Not a saved slide project'))}
+
+function pptxBlob(){const f={...PPTX_BASE},E=9525,A='http://schemas.openxmlformats.org/drawingml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const hex=c=>(c||'#000000').slice(1).toUpperCase(),media={};let types='',ids='',rels='';
+  deck.pages.forEach((p,i)=>{let n=2,pics='';const srel=[`<Relationship Id="rId1" Type="${R}/slideLayout" Target="../slideLayouts/slideLayout7.xml"/>`];
+    const shapes=p.objs.map(o=>{const id=n++,xf=`<a:xfrm rot="${Math.round((((o.r||0)%360)+360)%360*60000)}"><a:off x="${Math.round(o.x*E)}" y="${Math.round(o.y*E)}"/><a:ext cx="${Math.round(o.w*E)}" cy="${Math.round(o.h*E)}"/></a:xfrm>`;
+      if(o.t==='image'){const d=deck.assets[o.src];if(!d)return '';const ext=d.startsWith('data:image/jpeg')?'jpeg':'png',name=o.src+'.'+ext;
+        media['ppt/media/'+name]=Uint8Array.from(atob(d.split(',')[1]),c=>c.charCodeAt(0));const rid='rId'+(srel.length+1);srel.push(`<Relationship Id="${rid}" Type="${R}/image" Target="../media/${name}"/>`);
+        const im=IMG[o.src];let crop='';if(im?.naturalWidth){const ia=im.naturalWidth/im.naturalHeight,ba=o.w/o.h;if(ia>ba){const v=Math.round((1-ba/ia)/2*1e5);crop=`<a:srcRect l="${v}" r="${v}"/>`}else{const v=Math.round((1-ia/ba)/2*1e5);crop=`<a:srcRect t="${v}" b="${v}"/>`}}
+        return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/>${crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xf}<a:prstGeom prst="${o.round?'ellipse':'rect'}"><a:avLst/></a:prstGeom></p:spPr></p:pic>`}
+      if(o.t==='path'){const cx=Math.max(1,Math.round(o.w*E)),cy=Math.max(1,Math.round(o.h*E)),pt=([x,y])=>`<a:pt x="${Math.round((x+.5)*cx)}" y="${Math.round((y+.5)*cy)}"/>`;
+        return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Drawing ${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xf}<a:custGeom><a:avLst/><a:pathLst><a:path w="${cx}" h="${cy}" fill="none"><a:moveTo>${pt(o.pts[0])}</a:moveTo>${o.pts.slice(1).map(p=>'<a:lnTo>'+pt(p)+'</a:lnTo>').join('')}${o.closed?'<a:close/>':''}</a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w="${Math.round(o.lw*E)}" cap="rnd"><a:solidFill><a:srgbClr val="${hex(o.stroke)}">${o.alpha?`<a:alpha val="${o.alpha*1e5}"/>`:''}</a:srgbClr></a:solidFill></a:ln></p:spPr></p:sp>`}
+      const isT=o.t==='text',fill=!isT&&o.fill?`<a:solidFill><a:srgbClr val="${hex(o.fill)}"/></a:solidFill>`:'<a:noFill/>';
+      const paras=isT?String(o.text).split('\n').map(l=>`<a:p><a:pPr algn="${{center:'ctr',right:'r'}[o.align]||'l'}"/><a:r><a:rPr lang="en-IN" sz="${Math.round(o.size*75)}" b="${o.bold?1:0}" i="${o.italic?1:0}"><a:solidFill><a:srgbClr val="${hex(o.color)}"/></a:solidFill><a:latin typeface="${xesc(o.font||'Arial')}"/></a:rPr><a:t>${xesc(l)}</a:t></a:r></a:p>`).join(''):'<a:p/>';
+      return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Shape ${id}"/><p:cNvSpPr${isT?' txBox="1"':''}/><p:nvPr/></p:nvSpPr><p:spPr>${xf}<a:prstGeom prst="${o.t==='ellipse'?'ellipse':'rect'}"><a:avLst/></a:prstGeom>${fill}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`}).join('');
+    f[`ppt/slides/slide${i+1}.xml`]=`<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:a="${A}" xmlns:r="${R}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="${hex(p.bg||'#ffffff')}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld></p:sld>`;
+    f[`ppt/slides/_rels/slide${i+1}.xml.rels`]=`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${srel.join('')}</Relationships>`;
+    types+=`<Override PartName="/ppt/slides/slide${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
+    ids+=`<p:sldId id="${256+i}" r:id="rIdS${i+1}"/>`;rels+=`<Relationship Id="rIdS${i+1}" Type="${R}/slide" Target="slides/slide${i+1}.xml"/>`});
+  f['[Content_Types].xml']=f['[Content_Types].xml'].replace('</Types>',(f['[Content_Types].xml'].includes('Extension="jpeg"')?'':'<Default Extension="jpeg" ContentType="image/jpeg"/>')+(f['[Content_Types].xml'].includes('Extension="png"')?'':'<Default Extension="png" ContentType="image/png"/>')+types+'</Types>');
+  f['ppt/presentation.xml']=f['ppt/presentation.xml'].replace(/(<\/p:sldMasterIdLst>)/,`$1<p:sldIdLst>${ids}</p:sldIdLst>`);
+  f['ppt/_rels/presentation.xml.rels']=f['ppt/_rels/presentation.xml.rels'].replace('</Relationships>',rels+'</Relationships>');
+  return zip({...f,...media},'application/vnd.openxmlformats-officedocument.presentationml.presentation')}
+async function slidesPDF(){await ready(deck);saveFile('slides.pdf',makePDF(deck.pages.map(p=>({canvas:pageCanvas(ed,p,1920),w:960,h:540}))))}
+
+function present(from){const s=$('#show'),c=s.firstChild;let i=from,start=performance.now(),raf;s.classList.remove('hide');
+  const paint=()=>{const k=Math.min(innerWidth/1280,innerHeight/720),r=devicePixelRatio||1,w=Math.round(1280*k*r),h=Math.round(720*k*r);if(c.width!==w||c.height!==h){c.width=w;c.height=h;c.style.width=1280*k+'px';c.style.height=720*k+'px'}
+    showT=(performance.now()-start)/1000*speedSel.value;ed.render(c.getContext('2d'),k*r,true,deck.pages[i]);showT=null};
+  const loop=()=>{paint();raf=requestAnimationFrame(loop)};
+  const end=()=>{cancelAnimationFrame(raf);s.classList.add('hide');removeEventListener('keydown',keys,true);if(document.fullscreenElement)document.exitFullscreen();ed.draw()};
+  const step=d=>{if(i+d>=deck.pages.length)return end();i=Math.max(0,i+d);start=performance.now()};
+  const keys=e=>{e.preventDefault();e.stopPropagation();if(e.key==='Escape')end();else step(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)?-1:1)};
+  s.onclick=()=>step(1);s.oncontextmenu=e=>{e.preventDefault();step(-1)};addEventListener('keydown',keys,true);s.requestFullscreen?.().catch(()=>{});loop()}
+let recording=false;
+async function slidesVideo(){if(recording)return;await ready(deck);const h=+resSel.value,w=Math.round(h*16/9);let i=0,t=0,last;
+  const frame=g=>{showT=t;ed.render(g,w/1280,true,deck.pages[i]);showT=null};const r=recordCanvas('slides',w,h,+fpsSel.value,frame);if(!r)return;recording=true;
+  toast('Recording the slides. Keep this tab in front.');last=performance.now();
+  const tick=now=>{t+=Math.max(0,now-last)/1000*speedSel.value;last=now;if(t>=5){i++;t=0;if(i>=deck.pages.length){recording=false;return r.stop()}}r.paint();requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+async function slidePNG(){await ready(deck);const h=+resSel.value;pageCanvas(ed,ed.pg,h*16/9).toBlob(b=>saveFile(`slide-${ed.page+1}-${h}p.png`,b))}
+$('#pfile').append(btn('New deck',()=>{if(confirm('Start a new deck?')){deck.pages=[newSlide()];deck.assets={};ed.undoS=[];ed.redoS=[];goSlide(0);store('cm_deck',deck)}}),
+  btn('Open project…',()=>pickFile('.json',loadDeck)),btn('Save project',()=>saveFile('slides-project.json',new Blob([JSON.stringify(deck)],{type:'application/json'}))),
+  btn('Save .pptx',async()=>{await ready(deck);saveFile('presentation.pptx',pptxBlob())}),btn('Save PDF',slidesPDF),btn('New slide',addSlide),btn('Duplicate',dupSlide),btn('Delete slide',delSlide),btn('▶ Present',()=>present(ed.page)));
+objectBar($('#pbar'),()=>ed);
+drawBar($('#pfile'),()=>ed);$('#pfile').append(moveSelect(()=>ed),speedSel,resSel,fpsSel,btn('Save video',slidesVideo),btn('Save PNG',slidePNG));
+voiceControl($('header'),(text,cmd)=>{const tab=document.querySelector('.view:not(.hide)').id;
+  if(tab==='excel'){const act={'right':()=>arrow('ArrowRight'),'next cell':()=>arrow('ArrowRight'),'left':()=>arrow('ArrowLeft'),'up':()=>arrow('ArrowUp'),'down':()=>arrow('ArrowDown'),'enter':()=>arrow('ArrowDown'),'clear':clearSel,'delete':clearSel,'undo':()=>histS(sUndo,sRedo),'redo':()=>histS(sRedo,sUndo),'save':()=>saveFile('workbook.xlsx',xlsxBlob())}[cmd];
+    if(act)return act();commit();snapS();setV(cur.r,cur.c,cmd.replace(/^equals? /,'='));persist();go(cur.r+1,cur.c)}
+  else if(tab==='slides'){const act={'next slide':()=>goSlide(ed.page+1),'previous slide':()=>goSlide(ed.page-1),'new slide':addSlide,'delete slide':delSlide,'present':()=>present(ed.page),'undo':()=>ed.undo(),'redo':()=>ed.redo()}[cmd];
+    if(act)return act();if(ed.sel?.text!==undefined)ed.set('text',/^(Slide title|Click twice to type your text|Your text)$/.test(ed.sel.text)?text:ed.sel.text+' '+text);else ed.add({...newText(deck),text})}
+  else{const act={'new line':()=>cmd_('insertParagraph'),'new paragraph':()=>cmd_('insertParagraph'),'undo':()=>cmd_('undo')}[cmd];if(act)return act();cmd_('insertText',text+' ')}});
+
+/* document */
+const page=$('#page');page.innerHTML=store('cm_doc')||'<h1>Document title</h1><p>Start writing…</p>';
+page.oninput=()=>store('cm_doc',page.innerHTML);
+const cmd_=(c,v)=>cmd(c,v);
+const cmd=(c,v)=>{page.focus();document.execCommand(c,false,v);page.oninput()};
+const kb=(t,c,v)=>{const b=btn(t,()=>cmd(c,v));b.onmousedown=e=>e.preventDefault();return b};
+const styleSel=el('select',{},...[['Normal','p'],['Heading 1','h1'],['Heading 2','h2'],['Heading 3','h3']].map(([t,v])=>el('option',{textContent:t,value:v})));styleSel.onchange=()=>cmd('formatBlock',styleSel.value);
+const docHTML=()=>`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Georgia,serif;line-height:1.6}table{border-collapse:collapse;width:100%}td{border:1px solid #888;padding:4px}</style></head><body>${page.innerHTML}</body></html>`;
+$('#wbar').append(btn('New',()=>{if(confirm('Clear this document?')){page.innerHTML='<p><br></p>';page.oninput()}}),
+  btn('Open…',()=>pickFile('.doc,.html,.htm,.txt,.md',f=>f.text().then(t=>{const d=new DOMParser().parseFromString(/\.(txt|md)$/i.test(f.name)?'<pre style="white-space:pre-wrap">'+xesc(t)+'</pre>':t,'text/html');
+    d.querySelectorAll('script,iframe,object,embed,style,link,meta').forEach(n=>n.remove());d.body.querySelectorAll('*').forEach(n=>[...n.attributes].forEach(a=>{if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))n.removeAttribute(a.name)}));page.innerHTML=d.body.innerHTML;page.oninput()}))),
+  btn('Save .doc',()=>saveFile('document.doc',new Blob(['﻿'+docHTML()],{type:'application/msword'}))),btn('Print / PDF',()=>print()),styleSel,
+  kb('B','bold'),kb('I','italic'),kb('U','underline'),kb('Left','justifyLeft'),kb('Center','justifyCenter'),kb('Right','justifyRight'),kb('Justify','justifyFull'),
+  kb('• List','insertUnorderedList'),kb('1. List','insertOrderedList'),btn('Table',()=>cmd('insertHTML','<table>'+('<tr>'+'<td><br></td>'.repeat(3)+'</tr>').repeat(3)+'</table><p><br></p>')),
+  btn('Image',()=>pickFile('image/*',f=>{const r=new FileReader();r.onload=()=>cmd('insertImage',r.result);r.readAsDataURL(f)})),kb('↶','undo'),kb('↷','redo'));
+
+document.querySelectorAll('header button[data-tab]').forEach(b=>b.onclick=()=>{commit();closeMenu();document.querySelectorAll('header button[data-tab]').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('hide',v.id!==b.dataset.tab));if(b.dataset.tab==='slides'){ed.fit();thumbs()}else if(b.dataset.tab==='excel')render()});
+addEventListener('resize',()=>{if(!$('#excel').classList.contains('hide')){if(!editing)render()}else if(!$('#slides').classList.contains('hide'))ed.fit()});
+initSheet();render();
+</script>
+</body>
+</html>
